@@ -8,7 +8,15 @@ import { Celebrate } from '@/components/Celebrate'
 import { ImportPaste } from './ImportPaste'
 import { ManualShotGrid } from './ManualShotGrid'
 import { createSession } from '@/lib/db'
-import { compareClub, clubLabel, MOODS, WEATHERS, type ShotDraft } from '@/lib/domain'
+import { detectNewPBs, type NewPB } from '@/lib/stats'
+import {
+  compareClub,
+  clubLabel,
+  MOODS,
+  WEATHERS,
+  type SessionWithShots,
+  type ShotDraft,
+} from '@/lib/domain'
 
 function localNow(): string {
   const d = new Date()
@@ -35,6 +43,7 @@ export function RecordPage() {
   const [shots, setShots] = useState<ShotDraft[]>([])
   const [mode, setMode] = useState<'paste' | 'manual'>('paste')
   const [celebrate, setCelebrate] = useState(false)
+  const [pbs, setPbs] = useState<NewPB[]>([])
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -52,9 +61,14 @@ export function RecordPage() {
         shots,
       ),
     onSuccess: (session) => {
+      // 用旧缓存的历史记录判断是否破了个人纪录
+      const prior = qc.getQueryData<SessionWithShots[]>(['sessions']) ?? []
+      const newPBs = detectNewPBs(prior, shots)
+      setPbs(newPBs)
       qc.invalidateQueries({ queryKey: ['sessions'] })
       setCelebrate(true)
-      setTimeout(() => navigate(`/session/${session.id}`, { replace: true }), 2200)
+      const wait = newPBs.length ? 3400 : 2200
+      setTimeout(() => navigate(`/session/${session.id}`, { replace: true }), wait)
     },
   })
 
@@ -293,7 +307,7 @@ export function RecordPage() {
         )}
       </div>
 
-      <Celebrate show={celebrate} />
+      <Celebrate show={celebrate} pbs={pbs} />
     </div>
   )
 }

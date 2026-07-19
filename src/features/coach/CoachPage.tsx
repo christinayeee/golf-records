@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Sparkles } from 'lucide-react'
+import { RefreshCw, Sparkles } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
-import { PageHeader, Spinner, EmptyState } from '@/components/ui'
+import { PageHeader, Spinner, EmptyState, SegTabs } from '@/components/ui'
 import { Mascot } from '@/components/Mascot'
 import { AiBubble } from './AiBubble'
 import { useAiHealth, useAiReports, useSessions } from '@/lib/queries'
-import { analyzeTrend, AiError } from '@/lib/ai'
+import { analyzeTrend, AiError, type AiMode } from '@/lib/ai'
 import { saveAiReport } from '@/lib/db'
 import { loadAiSettings } from '@/lib/settings'
 import type { SessionWithShots } from '@/lib/domain'
@@ -20,22 +20,20 @@ export function CoachPage() {
   const { data: reports } = useAiReports()
   const { data: health } = useAiHealth()
   const [latest, setLatest] = useState<string | null>(null)
+  const [mode, setMode] = useState<AiMode>('quick')
   const keyReady = health !== false // 加载中(undefined)时不拦，避免闪烁
 
   const analyze = useMutation({
-    mutationFn: async (list: SessionWithShots[]) => {
-      const text = await analyzeTrend(list)
-      await saveAiReport({
-        type: 'trend',
-        content: text,
-        model: loadAiSettings().model,
-      })
+    mutationFn: async ({ list, force }: { list: SessionWithShots[]; force: boolean }) => {
+      const { text, cached } = await analyzeTrend(list, mode, force)
+      // 命中缓存不重复入库，避免「往期分析」被灌水
+      if (!cached) {
+        await saveAiReport({ type: 'trend', content: text, model: loadAiSettings().model })
+        qc.invalidateQueries({ queryKey: ['ai_reports'] })
+      }
       return text
     },
-    onSuccess: (text) => {
-      setLatest(text)
-      qc.invalidateQueries({ queryKey: ['ai_reports'] })
-    },
+    onSuccess: (text) => setLatest(text),
   })
 
   if (isLoading) return <Spinner label="加载中…" />
@@ -71,18 +69,33 @@ export function CoachPage() {
             </p>
           </div>
         </div>
+        <SegTabs
+          className="mt-4"
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'quick', label: '⚡ 快速点评' },
+            { value: 'deep', label: '🔬 深度体检' },
+          ]}
+        />
         <button
-          onClick={() => analyze.mutate(recent)}
+          onClick={() => analyze.mutate({ list: recent, force: false })}
           disabled={!keyReady || recent.length === 0 || analyze.isPending}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-pill bg-coral py-3.5 font-bold text-white shadow-soft active:scale-95 transition-transform disabled:opacity-50"
+          className="mt-3 flex w-full items-center justify-center gap-2 rounded-pill bg-coral py-3.5 font-bold text-white shadow-soft active:scale-95 transition-transform disabled:opacity-50"
         >
           <Sparkles size={20} />
           {analyze.isPending
             ? '小教练正在分析…'
             : recent.length === 0
               ? '先去记录几次练习吧'
-              : '开始教练级分析'}
+              : mode === 'quick'
+                ? '开始快速点评'
+                : '开始深度体检'}
         </button>
+        <p className="mt-2 text-center text-[11px] text-ink-soft/80">
+          {mode === 'quick' ? '几句话点出重点，省时省成本' : '完整趋势 + 训练计划，深入但更慢'}
+          ·结果会缓存，重复点不重复扣费
+        </p>
       </div>
 
       {analyze.isError && (
@@ -101,7 +114,14 @@ export function CoachPage() {
 
       {latest && (
         <div className="mt-4">
-          <AiBubble title="教练级分析" content={latest} />
+          <AiBubble title={mode === 'quick' ? '快速点评' : '深度体检'} content={latest} />
+          <button
+            onClick={() => analyze.mutate({ list: recent, force: true })}
+            disabled={analyze.isPending}
+            className="mt-2 flex items-center gap-1.5 px-1 text-xs font-semibold text-ink-soft active:scale-95 disabled:opacity-50"
+          >
+            <RefreshCw size={13} /> 重新生成（不用缓存）
+          </button>
         </div>
       )}
 

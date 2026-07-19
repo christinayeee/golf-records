@@ -3,6 +3,7 @@ import {
   differenceInCalendarDays,
   format,
   isSameDay,
+  isSameWeek,
   parseISO,
   startOfDay,
 } from 'date-fns'
@@ -133,6 +134,7 @@ export interface TrendPoint {
   carry: number | null
   total: number | null
   smash: number | null
+  std: number | null // 落点离散 σ（越低越稳）
 }
 export function clubTrend(sessions: SessionWithShots[], club: string): TrendPoint[] {
   const ordered = [...sessions].sort(
@@ -149,9 +151,78 @@ export function clubTrend(sessions: SessionWithShots[], club: string): TrendPoin
       carry: a.avgCarry,
       total: a.avgTotal,
       smash: a.smash,
+      std: a.carryStd,
     })
   }
   return out
+}
+
+// 本周练习进度（周一为一周起点）
+export interface WeeklyProgress {
+  count: number
+  goal: number
+  done: boolean
+  remaining: number
+}
+export function weeklyProgress(sessions: SessionWithShots[], goal: number): WeeklyProgress {
+  const now = new Date()
+  const days = new Set<string>()
+  for (const s of sessions) {
+    const d = parseISO(s.played_at)
+    if (isSameWeek(d, now, { weekStartsOn: 1 })) {
+      days.add(format(startOfDay(d), 'yyyy-MM-dd'))
+    }
+  }
+  const count = days.size
+  return { count, goal, done: count >= goal, remaining: Math.max(0, goal - count) }
+}
+
+// 个人纪录：每号杆历史最远 Carry（含日期）
+export interface PersonalBest {
+  club: string
+  carry: number
+  date: string
+}
+export function personalBests(sessions: SessionWithShots[]): PersonalBest[] {
+  const best = new Map<string, PersonalBest>()
+  for (const s of sessions) {
+    for (const shot of s.shots) {
+      if (shot.carry == null) continue
+      const cur = best.get(shot.club)
+      if (!cur || shot.carry > cur.carry) {
+        best.set(shot.club, { club: shot.club, carry: Math.round(shot.carry), date: s.played_at })
+      }
+    }
+  }
+  return [...best.values()].sort((a, b) => compareClub(a.club, b.club))
+}
+
+// 与「历史纪录」比较，找出某批草稿杆里刷新的 PB（用于保存后的庆祝）
+export interface NewPB {
+  club: string
+  carry: number
+  prev: number | null
+}
+export function detectNewPBs(
+  priorSessions: SessionWithShots[],
+  draftShots: { club: string; carry: number | null }[],
+): NewPB[] {
+  const prior = new Map<string, number>()
+  for (const pb of personalBests(priorSessions)) prior.set(pb.club, pb.carry)
+
+  const draftMax = new Map<string, number>()
+  for (const s of draftShots) {
+    if (s.carry == null) continue
+    const c = Math.round(s.carry)
+    if (!draftMax.has(s.club) || c > draftMax.get(s.club)!) draftMax.set(s.club, c)
+  }
+
+  const out: NewPB[] = []
+  for (const [club, carry] of draftMax) {
+    const prev = prior.get(club) ?? null
+    if (prev == null || carry > prev) out.push({ club, carry, prev })
+  }
+  return out.sort((a, b) => b.carry - a.carry)
 }
 
 export function usedClubs(sessions: SessionWithShots[]): string[] {

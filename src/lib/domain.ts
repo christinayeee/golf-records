@@ -57,6 +57,19 @@ export function clubLabel(value: string): string {
   return CLUB_MAP[value]?.label ?? value
 }
 
+// 紧凑短码（用于小徽章，避免中文换行）：driver→Dr、5h→5H、7i→7i、pw→PW…
+const CODE_MAP: Record<string, string> = {
+  driver: 'Dr', '3w': '3W', '5w': '5W', '7w': '7W',
+  '2h': '2H', '3h': '3H', '4h': '4H', '5h': '5H', '6h': '6H',
+  '3i': '3i', '4i': '4i', '5i': '5i', '6i': '6i', '7i': '7i', '8i': '8i', '9i': '9i',
+  pw: 'PW', gw: 'GW', sw: 'SW', lw: 'LW',
+}
+export function clubCode(value: string): string {
+  if (CODE_MAP[value]) return CODE_MAP[value]
+  // 自定义杆名：取前 3 个字符
+  return value.length > 3 ? value.slice(0, 3) : value
+}
+
 export function clubEmoji(value: string): string {
   return CLUB_MAP[value]?.emoji ?? '🏌️'
 }

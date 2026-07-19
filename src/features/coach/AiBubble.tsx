@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { Mascot } from '@/components/Mascot'
 
 // 极简 markdown 渲染：支持 #/##/### 标题、- 列表、**加粗**、空行分段
@@ -80,9 +81,44 @@ export function AiBubble({ title, content }: { title: string; content: string })
           {title}
         </span>
       </div>
-      <div className="rounded-blob rounded-tl-md bg-white p-4 shadow-soft">
-        {renderMarkdown(content)}
-      </div>
+      <AiBody content={content} />
     </motion.div>
+  )
+}
+
+// 拆分 TL;DR（=== 之前）与详情（=== 之后，可折叠）
+function AiBody({ content }: { content: string }) {
+  const [open, setOpen] = useState(false)
+  const parts = content.split(/^\s*={3,}\s*$/m)
+  const tldr = parts[0].trim()
+  const details = parts.slice(1).join('\n').trim()
+
+  return (
+    <div className="rounded-blob rounded-tl-md bg-white p-4 shadow-soft">
+      {renderMarkdown(tldr)}
+      {details && (
+        <>
+          <button
+            onClick={() => setOpen((o) => !o)}
+            className="mt-2 flex w-full items-center justify-center gap-1 rounded-pill bg-peach/50 py-2 text-xs font-bold text-coral-deep active:scale-95"
+          >
+            {open ? '收起详细分析' : '展开详细分析'}
+            <ChevronDown
+              size={14}
+              className={`transition-transform ${open ? 'rotate-180' : ''}`}
+            />
+          </button>
+          {open && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              className="mt-2 overflow-hidden border-t border-peach pt-2"
+            >
+              {renderMarkdown(details)}
+            </motion.div>
+          )}
+        </>
+      )}
+    </div>
   )
 }

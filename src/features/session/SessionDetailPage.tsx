@@ -52,7 +52,7 @@ function ClubBlock({ session, club }: { session: SessionWithShots; club: string 
           { l: '均Carry', v: agg.avgCarry != null ? `${agg.avgCarry}` : '—' },
           { l: '最远', v: agg.bestCarry != null ? `${agg.bestCarry}` : '—' },
           { l: 'Smash', v: agg.smash != null ? `${agg.smash}` : '—' },
-          { l: '稳定σ', v: agg.carryStd != null ? `${agg.carryStd}` : '—' },
+          { l: '落点±yd', v: agg.carryStd != null ? `±${agg.carryStd}` : '—' },
         ].map((x) => (
           <div key={x.l} className="rounded-xl bg-coral-soft/25 py-1.5">
             <div className="text-sm font-bold text-ink">{x.v}</div>
@@ -106,19 +106,19 @@ export function SessionDetailPage() {
 
   const reviewMutation = useMutation({
     mutationFn: async (s: SessionWithShots) => {
-      const text = await reviewSession(s)
-      await saveAiReport({
-        type: 'single',
-        content: text,
-        model: loadAiSettings().model,
-        session_id: s.id,
-      })
+      const { text, cached } = await reviewSession(s)
+      if (!cached) {
+        await saveAiReport({
+          type: 'single',
+          content: text,
+          model: loadAiSettings().model,
+          session_id: s.id,
+        })
+        qc.invalidateQueries({ queryKey: ['ai_reports'] })
+      }
       return text
     },
-    onSuccess: (text) => {
-      setReview(text)
-      qc.invalidateQueries({ queryKey: ['ai_reports'] })
-    },
+    onSuccess: (text) => setReview(text),
   })
 
   const deleteMutation = useMutation({

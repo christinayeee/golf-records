@@ -1,10 +1,11 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Flame, Plus } from 'lucide-react'
+import { Plus, Target } from 'lucide-react'
 import { Mascot } from '@/components/Mascot'
 import { Card, EmptyState, Spinner, StatTile } from '@/components/ui'
 import { useSessions } from '@/lib/queries'
-import { currentStreak, daysAgo, totals } from '@/lib/stats'
+import { daysAgo, totals, weeklyProgress } from '@/lib/stats'
+import { loadWeeklyGoal } from '@/lib/prefs'
 import { MOOD_MAP, clubLabel } from '@/lib/domain'
 import { format, parseISO } from 'date-fns'
 
@@ -29,8 +30,9 @@ export function HomePage() {
   const navigate = useNavigate()
   const { data: sessions, isLoading } = useSessions()
 
-  const streak = sessions ? currentStreak(sessions) : 0
   const t = sessions ? totals(sessions) : null
+  const week = sessions ? weeklyProgress(sessions, loadWeeklyGoal()) : null
+  const pct = week ? Math.min(100, (week.count / week.goal) * 100) : 0
 
   return (
     <div className="pb-4">
@@ -38,29 +40,44 @@ export function HomePage() {
       <div className="flex items-center justify-between pt-2">
         <div>
           <p className="text-sm text-ink-soft">{greeting()} 🐣</p>
-          <h1 className="text-2xl font-bold text-ink">今天也来练几杆吧</h1>
+          <h1 className="font-display text-[26px] font-semibold text-ink">今天也来练几杆吧</h1>
         </div>
-        <Mascot mood={streak > 0 ? 'happy' : 'wave'} size={72} />
+        <Mascot mood={week?.done ? 'cheer' : 'happy'} size={72} />
       </div>
 
-      {/* streak 卡片 */}
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="mt-3 flex items-center gap-3 rounded-blob bg-gradient-to-r from-coral to-coral-soft p-4 text-white shadow-soft"
-      >
-        <div className="grid h-14 w-14 place-items-center rounded-2xl bg-white/25">
-          <Flame size={30} className="text-white" />
-        </div>
-        <div className="flex-1">
-          <div className="text-2xl font-bold">
-            {streak} 天<span className="ml-1 text-sm font-semibold">连续打卡</span>
+      {/* 周目标卡（正向、无断更负罪感）*/}
+      {week && (
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mt-3 rounded-blob bg-gradient-to-br from-coral to-coral-soft p-4 text-white shadow-soft"
+        >
+          <div className="flex items-center gap-3">
+            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white/25">
+              <Target size={26} className="text-white" />
+            </div>
+            <div className="flex-1">
+              <div className="font-display text-2xl font-semibold leading-none">
+                本周 {week.count}/{week.goal} 次
+              </div>
+              <div className="mt-1 text-sm text-white/90">
+                {week.done
+                  ? '本周目标达成，太棒啦！🎉'
+                  : `再练 ${week.remaining} 次就达标 · 高尔夫不必天天练，稳步就好`}
+              </div>
+            </div>
           </div>
-          <div className="text-sm text-white/90">
-            {streak > 0 ? '保持住，别断更啦！' : '今天开始，点亮第一天 ✨'}
+          {/* 进度条 */}
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/30">
+            <motion.div
+              className="h-full rounded-full bg-white"
+              initial={{ width: 0 }}
+              animate={{ width: `${pct}%` }}
+              transition={{ type: 'spring', stiffness: 120, damping: 20 }}
+            />
           </div>
-        </div>
-      </motion.div>
+        </motion.div>
+      )}
 
       {/* 统计 */}
       {t && (
@@ -81,7 +98,7 @@ export function HomePage() {
 
       {/* 历史 */}
       <div className="mb-2 mt-6 flex items-center justify-between px-1">
-        <h2 className="text-base font-bold text-ink">练习记录</h2>
+        <h2 className="font-display text-lg font-semibold text-ink">练习记录</h2>
         {sessions && sessions.length > 0 && (
           <span className="text-sm text-ink-soft">{sessions.length} 次</span>
         )}

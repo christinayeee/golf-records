@@ -23,19 +23,31 @@ export default {
         butter: '#FFD97D',
         // 天空蓝点缀
         sky: '#A7D3E8',
+        // 柔和大地色点缀（编辑风）
+        clay: '#C97C5D',
+        olive: '#8A9A5B',
+        mustard: '#E5B25D',
+        dust: '#B7A6C9',
         // 文字
-        ink: '#5B4636',
+        ink: '#4A3B30',
         'ink-soft': '#9C8574',
       },
       fontFamily: {
         rounded: [
-          '"Baloo 2"',
           '"Quicksand"',
           '"PingFang SC"',
           '"Hiragino Sans GB"',
           '"Microsoft YaHei"',
           'system-ui',
           'sans-serif',
+        ],
+        // 柔和衬线，用于大标题
+        display: [
+          '"Fraunces"',
+          '"Songti SC"',
+          '"PingFang SC"',
+          'Georgia',
+          'serif',
         ],
       },
       borderRadius: {

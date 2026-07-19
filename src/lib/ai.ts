@@ -7,15 +7,52 @@ import type { SessionWithShots } from './domain'
 const ENDPOINT = '/api/coach'
 
 export class AiError extends Error {}
+export type AiMode = 'quick' | 'deep'
+
+// —— 结果缓存：同一份数据 + 模式 + 模型，命中就不再调用，省成本省等待 ——
+function hashKey(s: string): string {
+  let h = 5381
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0
+  return (h >>> 0).toString(36)
+}
+function cacheKey(user: string, mode: AiMode, model: string): string {
+  return `birdie.ai.cache.${hashKey(`${model}|${mode}|${user}`)}`
+}
+function getCached(user: string, mode: AiMode, model: string): string | null {
+  try {
+    return localStorage.getItem(cacheKey(user, mode, model))
+  } catch {
+    return null
+  }
+}
+function setCached(user: string, mode: AiMode, model: string, text: string) {
+  try {
+    localStorage.setItem(cacheKey(user, mode, model), text)
+  } catch {
+    /* ignore quota */
+  }
+}
+
+export interface AiResult {
+  text: string
+  cached: boolean
+}
 
 interface CallOpts {
   system: string
   user: string
+  mode: AiMode
   maxTokens?: number
+  force?: boolean // 跳过缓存，重新生成
 }
 
-async function callAI({ system, user, maxTokens = 1500 }: CallOpts): Promise<string> {
+async function callAI({ system, user, mode, maxTokens = 1500, force }: CallOpts): Promise<AiResult> {
   const { model } = loadAiSettings()
+  if (!force) {
+    const cached = getCached(user, mode, model)
+    if (cached) return { text: cached, cached: true }
+  }
+
   let res: Response
   try {
     res = await fetch(ENDPOINT, {
@@ -32,7 +69,8 @@ async function callAI({ system, user, maxTokens = 1500 }: CallOpts): Promise<str
     throw new AiError(data?.error || `AI 调用失败（${res.status}）`)
   }
   if (!data?.text) throw new AiError('AI 没有返回内容，稍后再试试。')
-  return data.text
+  setCached(user, mode, model, data.text)
+  return { text: data.text, cached: false }
 }
 
 // 健康检查：服务器是否已配置 DeepSeek Key
@@ -56,19 +94,31 @@ const SYSTEM_COACH =
   '并多给能下次就练的小练习(drill)。语气温暖鼓励，适当使用 emoji，但不要空话套话、不要过度。'
 
 // 单次练习点评
-export async function reviewSession(session: SessionWithShots): Promise<string> {
+export async function reviewSession(
+  session: SessionWithShots,
+  mode: AiMode = 'quick',
+  force = false,
+): Promise<AiResult> {
   return callAI({
     system: SYSTEM_COACH,
-    user: buildSinglePrompt(session),
-    maxTokens: 1100,
+    user: buildSinglePrompt(session, mode),
+    mode,
+    maxTokens: mode === 'quick' ? 700 : 1200,
+    force,
   })
 }
 
 // 趋势 / 教练级综合分析
-export async function analyzeTrend(sessions: SessionWithShots[]): Promise<string> {
+export async function analyzeTrend(
+  sessions: SessionWithShots[],
+  mode: AiMode = 'deep',
+  force = false,
+): Promise<AiResult> {
   return callAI({
     system: SYSTEM_COACH,
-    user: buildTrendPrompt(sessions),
-    maxTokens: 1900,
+    user: buildTrendPrompt(sessions, mode),
+    mode,
+    maxTokens: mode === 'quick' ? 800 : 1900,
+    force,
   })
 }

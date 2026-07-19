@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, Download, ExternalLink, LogOut, Sparkles, Upload } from 'lucide-react'
+import { CheckCircle2, Download, ExternalLink, LogOut, Minus, Plus, Sparkles, Target, Upload } from 'lucide-react'
 import { PageHeader } from '@/components/ui'
 import { Mascot } from '@/components/Mascot'
 import { useAuth } from '@/features/auth/useAuth'
@@ -13,6 +13,7 @@ import {
   saveAiSettings,
 } from '@/lib/settings'
 import { exportBackup, importBackup } from '@/lib/backup'
+import { loadWeeklyGoal, saveWeeklyGoal } from '@/lib/prefs'
 
 export function MePage() {
   const { email } = useAuth()
@@ -25,7 +26,16 @@ export function MePage() {
   const [custom, setCustom] = useState(isPreset ? '' : initial.model)
   const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState<string>('')
+  const [weeklyGoal, setWeeklyGoal] = useState(loadWeeklyGoal())
   const fileRef = useRef<HTMLInputElement>(null)
+
+  function changeGoal(delta: number) {
+    setWeeklyGoal((g) => {
+      const next = Math.min(14, Math.max(1, g + delta))
+      saveWeeklyGoal(next)
+      return next
+    })
+  }
 
   function save() {
     const chosen = custom.trim() || model
@@ -69,6 +79,36 @@ export function MePage() {
         <div className="min-w-0">
           <div className="font-bold text-ink">Birdie 用户</div>
           <div className="truncate text-sm text-ink-soft">{email}</div>
+        </div>
+      </div>
+
+      {/* 周练习目标 */}
+      <h2 className="mb-2 mt-6 flex items-center gap-2 px-1 font-display text-lg font-semibold text-ink">
+        <Target size={18} className="text-coral-deep" /> 周练习目标
+      </h2>
+      <div className="card flex items-center justify-between p-4">
+        <div>
+          <div className="text-sm font-bold text-ink">每周练 {weeklyGoal} 次</div>
+          <div className="text-xs text-ink-soft">高尔夫不必天天练，定个舒服的节奏就好 🌱</div>
+        </div>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => changeGoal(-1)}
+            className="grid h-9 w-9 place-items-center rounded-pill bg-peach/60 active:scale-90 disabled:opacity-40"
+            disabled={weeklyGoal <= 1}
+          >
+            <Minus size={18} className="text-ink" />
+          </button>
+          <span className="w-6 text-center font-display text-2xl font-semibold text-coral-deep">
+            {weeklyGoal}
+          </span>
+          <button
+            onClick={() => changeGoal(1)}
+            className="grid h-9 w-9 place-items-center rounded-pill bg-peach/60 active:scale-90 disabled:opacity-40"
+            disabled={weeklyGoal >= 14}
+          >
+            <Plus size={18} className="text-ink" />
+          </button>
         </div>
       </div>
 

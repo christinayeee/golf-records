@@ -40,7 +40,23 @@ function flightDist(session: SessionWithShots, club: string): string {
   )
 }
 
-export function buildSinglePrompt(session: SessionWithShots): string {
+// 统一的输出格式与置信度要求
+const TLDR_RULE =
+  '输出格式（务必遵守）：先写「今天最该练的 3 件事」（最多 3 条，每条一句话、可立刻执行，用 - 列表）；' +
+  '然后单独一行写 `===`；`===` 之后再写详细分析。'
+
+function confidenceRule(sampleNote: string): string {
+  return (
+    `数据量说明：${sampleNote}。请做**置信度校准**：当某支杆样本很少（如仅 1 次练习/个位数杆），` +
+    '不要下「身体滑/甩」「重心没转移」这类武断的因果判断；把结论表述为「基于目前数据的推测」，' +
+    '并提示「多记几次再确认」。数据足够时再给更肯定的判断。'
+  )
+}
+
+export function buildSinglePrompt(
+  session: SessionWithShots,
+  mode: 'quick' | 'deep' = 'quick',
+): string {
   const aggs = aggregateSessionByClub(session)
   const meta: string[] = []
   if (session.location) meta.push(`地点：${session.location}`)
@@ -56,6 +72,11 @@ export function buildSinglePrompt(session: SessionWithShots): string {
   if (session.highlight) notes.push(`亮点：${session.highlight}`)
   if (session.improve) notes.push(`想改进：${session.improve}`)
 
+  const detail =
+    mode === 'quick'
+      ? '`===` 之后只用 2-3 句话点出今天的亮点与最该改进的一点，简短即可。'
+      : '`===` 之后分「亮点 / 最该改进 / 小练习(drill，怎么做、练几组)」详细展开，控制在 350 字内。'
+
   return [
     `这是我一次练习场的弹道仪数据（单位：距离 yd，速度 mph，角度 度）。`,
     `【${format(new Date(session.played_at), 'yyyy-MM-dd HH:mm')}】${meta.join(' · ')}`,
@@ -65,14 +86,19 @@ export function buildSinglePrompt(session: SessionWithShots): string {
     '',
     notes.length ? notes.join('；') : '',
     '',
-    '请做教练点评：1）今天的亮点（具体到号杆/Smash/方向）；2）最该改进的 1-2 点（结合 Smash 效率、起飞条件、方向离散或稳定性）；' +
-      '3）下次能立刻上手的 1-2 个小练习(drill)，说明怎么做、练几组。控制在 300 字内，语气温暖。',
+    confidenceRule('这只是单独一次练习的数据'),
+    TLDR_RULE,
+    detail,
+    '语气温暖鼓励。',
   ]
     .filter((l) => l !== '')
     .join('\n')
 }
 
-export function buildTrendPrompt(sessions: SessionWithShots[]): string {
+export function buildTrendPrompt(
+  sessions: SessionWithShots[],
+  mode: 'quick' | 'deep' = 'deep',
+): string {
   const overall = aggregateByClub(sessions)
   const overallBlock = overall.map(aggLine).join('\n')
 
@@ -111,11 +137,12 @@ export function buildTrendPrompt(sessions: SessionWithShots[]): string {
     '三、逐次平均 Carry / Smash 变化：',
     perSession,
     '',
-    '请分小节输出：',
-    '1）📈 趋势解读：距离、Smash 效率、稳定性(Carry 离散)、方向一致性随时间怎么变化；',
-    '2）💪 优势：数据里看得出的强项；',
-    '3）🎯 最该改进：按优先级 2-3 点，结合 Smash/起飞/方向/gapping 说明原因；',
-    '4）🏌️ 训练计划：下阶段 2-3 周可执行的练习安排（含具体 drill 和量化目标）。',
+    confidenceRule(`共 ${sessions.length} 次练习；样本少的号杆请标注为推测`),
+    TLDR_RULE,
+    mode === 'quick'
+      ? '`===` 之后简要给：趋势解读 + 最该改进 2 点即可，简短。'
+      : '`===` 之后分小节详写：1）📈 趋势解读（距离/Smash/稳定性/方向随时间）；2）💪 优势；' +
+        '3）🎯 最该改进（按优先级 2-3 点，结合 Smash/起飞/方向/gapping）；4）🏌️ 训练计划（2-3 周可执行，含 drill 与量化目标）。',
     '用中文，条理清晰，鼓励但不敷衍。',
   ].join('\n')
 }
