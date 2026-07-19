@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { Layout } from '@/components/Layout'
 import { Spinner } from '@/components/ui'
@@ -35,24 +35,18 @@ export default function App() {
 
   if (!session) return <AuthPage />
 
+  // 注意：Suspense 边界放在 Layout 内部（包住 Outlet），这样切换 tab 时底部
+  // GooeyDock 始终挂载、gooey 过渡动画不会因懒加载而中断。
   return (
-    <Suspense
-      fallback={
-        <div className="grid min-h-dvh place-items-center bg-cream">
-          <Spinner />
-        </div>
-      }
-    >
-      <Routes>
-        <Route element={<Layout />}>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/record" element={<RecordPage />} />
-          <Route path="/session/:id" element={<SessionDetailPage />} />
-          <Route path="/trends" element={<TrendsPage />} />
-          <Route path="/coach" element={<CoachPage />} />
-          <Route path="/me" element={<MePage />} />
-        </Route>
-      </Routes>
-    </Suspense>
+    <Routes>
+      <Route element={<Layout />}>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/record" element={<RecordPage />} />
+        <Route path="/session/:id" element={<SessionDetailPage />} />
+        <Route path="/trends" element={<TrendsPage />} />
+        <Route path="/coach" element={<CoachPage />} />
+        <Route path="/me" element={<MePage />} />
+      </Route>
+    </Routes>
   )
 }
