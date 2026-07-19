@@ -1,0 +1,34 @@
+<svg width="240" height="240" viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Birdie 小球童">
+  <!-- 影子 -->
+  <ellipse cx="120" cy="214" rx="58" ry="12" fill="#F27E63" opacity="0.15"/>
+  <!-- 小树苗（从头顶冒出来，草坪的呼应） -->
+  <path d="M120 44 C120 24 108 18 100 22 C110 26 112 36 120 44Z" fill="#8FBF9F"/>
+  <path d="M120 44 C120 24 132 18 140 22 C130 26 128 36 120 44Z" fill="#5E9E75"/>
+  <rect x="117" y="40" width="6" height="18" rx="3" fill="#5E9E75"/>
+  <!-- 高尔夫球身体 -->
+  <circle cx="120" cy="128" r="76" fill="#FFFDF9"/>
+  <circle cx="120" cy="128" r="76" fill="url(#g)" opacity="0.5"/>
+  <circle cx="120" cy="128" r="76" stroke="#FFE7D6" stroke-width="4"/>
+  <!-- 球面小凹点 -->
+  <g fill="#FFE7D6">
+    <circle cx="86" cy="104" r="5"/><circle cx="106" cy="92" r="5"/><circle cx="150" cy="94" r="5"/>
+    <circle cx="168" cy="112" r="5"/><circle cx="80" cy="140" r="5"/><circle cx="164" cy="150" r="5"/>
+    <circle cx="98" cy="170" r="5"/><circle cx="140" cy="176" r="5"/>
+  </g>
+  <!-- 腮红 -->
+  <circle cx="86" cy="140" r="12" fill="#FFB9A8" opacity="0.7"/>
+  <circle cx="154" cy="140" r="12" fill="#FFB9A8" opacity="0.7"/>
+  <!-- 眼睛 -->
+  <circle cx="100" cy="126" r="8" fill="#5B4636"/>
+  <circle cx="140" cy="126" r="8" fill="#5B4636"/>
+  <circle cx="102.5" cy="123" r="2.6" fill="#fff"/>
+  <circle cx="142.5" cy="123" r="2.6" fill="#fff"/>
+  <!-- 微笑嘴 -->
+  <path d="M110 148 Q120 160 130 148" stroke="#5B4636" stroke-width="4" stroke-linecap="round" fill="none"/>
+  <defs>
+    <radialGradient id="g" cx="0.35" cy="0.3" r="0.8">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#FFF0DF"/>
+    </radialGradient>
+  </defs>
+</svg>

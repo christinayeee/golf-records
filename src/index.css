@@ -1,0 +1,61 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-cream text-ink font-rounded antialiased;
+    /* 适配 iOS 刘海屏安全区 */
+    padding-top: env(safe-area-inset-top);
+  }
+  /* 温柔的滚动 */
+  * {
+    -webkit-overflow-scrolling: touch;
+  }
+  /* 让数字输入不显示上下箭头，移动端更清爽 */
+  input[type='number']::-webkit-outer-spin-button,
+  input[type='number']::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type='number'] {
+    -moz-appearance: textfield;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-blob bg-white/90 shadow-soft;
+  }
+  .btn-primary {
+    @apply rounded-pill bg-coral px-6 py-3 font-bold text-white shadow-soft
+      active:scale-95 transition-transform;
+  }
+  .btn-ghost {
+    @apply rounded-pill bg-white px-5 py-2.5 font-semibold text-ink shadow-soft
+      active:scale-95 transition-transform;
+  }
+  .chip {
+    @apply rounded-pill px-4 py-2 text-sm font-semibold transition-all
+      active:scale-95 select-none;
+  }
+  .field-label {
+    @apply mb-1.5 block text-sm font-semibold text-ink-soft;
+  }
+  .field-input {
+    @apply w-full rounded-2xl border-2 border-peach bg-white px-4 py-3 text-ink
+      placeholder:text-ink-soft/50 focus:border-coral focus:outline-none transition-colors;
+  }
+}
+
+/* 隐藏滚动条但保留滚动 */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

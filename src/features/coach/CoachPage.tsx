@@ -1,0 +1,162 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Sparkles } from 'lucide-react'
+import { format, parseISO } from 'date-fns'
+import { PageHeader, Spinner, EmptyState } from '@/components/ui'
+import { Mascot } from '@/components/Mascot'
+import { AiBubble } from './AiBubble'
+import { useAiReports, useSessions } from '@/lib/queries'
+import { analyzeTrend, AiError } from '@/lib/anthropic'
+import { saveAiReport } from '@/lib/db'
+import { hasApiKey, loadAiSettings } from '@/lib/settings'
+import type { SessionWithEntries } from '@/lib/domain'
+
+const ANALYZE_COUNT = 10
+
+export function CoachPage() {
+  const qc = useQueryClient()
+  const { data: sessions, isLoading } = useSessions()
+  const { data: reports } = useAiReports()
+  const [latest, setLatest] = useState<string | null>(null)
+  const keyReady = hasApiKey()
+
+  const analyze = useMutation({
+    mutationFn: async (list: SessionWithEntries[]) => {
+      const text = await analyzeTrend(list)
+      await saveAiReport({
+        type: 'trend',
+        content: text,
+        model: loadAiSettings().model,
+      })
+      return text
+    },
+    onSuccess: (text) => {
+      setLatest(text)
+      qc.invalidateQueries({ queryKey: ['ai_reports'] })
+    },
+  })
+
+  if (isLoading) return <Spinner label="加载中…" />
+
+  const recent = (sessions ?? []).slice(0, ANALYZE_COUNT)
+  const trendReports = (reports ?? []).filter((r) => r.type === 'trend')
+
+  return (
+    <div className="pb-4">
+      <PageHeader title="AI 小教练" emoji="🤖" subtitle="用你的数据，给你教练级的分析与建议" />
+
+      {!keyReady && (
+        <div className="mt-3 rounded-2xl bg-butter/40 px-4 py-3 text-sm text-ink">
+          还没配置 AI 呢～去
+          <Link to="/me" className="mx-1 font-bold text-coral-deep underline">
+            我的 → AI 设置
+          </Link>
+          填入你的 Claude API Key 就能用啦 🐣
+        </div>
+      )}
+
+      {/* 分析入口 */}
+      <div className="mt-4 rounded-blob bg-gradient-to-br from-sage-soft/50 to-sky/30 p-5">
+        <div className="flex items-center gap-3">
+          <Mascot mood="think" size={64} float={false} />
+          <div className="flex-1">
+            <h2 className="font-bold text-ink">来一次综合体检？</h2>
+            <p className="text-sm text-ink-soft">
+              我会分析你最近 {recent.length} 次练习的趋势、优势和该改进的地方，
+              再给你一份可执行的训练计划。
+            </p>
+          </div>
+        </div>
+        <button
+          onClick={() => analyze.mutate(recent)}
+          disabled={!keyReady || recent.length === 0 || analyze.isPending}
+          className="mt-4 flex w-full items-center justify-center gap-2 rounded-pill bg-coral py-3.5 font-bold text-white shadow-soft active:scale-95 transition-transform disabled:opacity-50"
+        >
+          <Sparkles size={20} />
+          {analyze.isPending
+            ? '小教练正在分析…'
+            : recent.length === 0
+              ? '先去记录几次练习吧'
+              : '开始教练级分析'}
+        </button>
+      </div>
+
+      {analyze.isError && (
+        <p className="mt-3 text-center text-sm text-coral-deep">
+          {analyze.error instanceof AiError
+            ? analyze.error.message
+            : '分析失败，稍后再试试～'}
+        </p>
+      )}
+
+      {analyze.isPending && (
+        <div className="mt-4">
+          <Spinner label="小教练在翻你的练球本子…" />
+        </div>
+      )}
+
+      {latest && (
+        <div className="mt-4">
+          <AiBubble title="教练级分析" content={latest} />
+        </div>
+      )}
+
+      {/* 历史分析 */}
+      {trendReports.length > 0 && (
+        <>
+          <h2 className="mb-2 mt-6 px-1 text-base font-bold text-ink">往期分析</h2>
+          <div className="space-y-3">
+            {trendReports.map((r) => (
+              <ReportCard
+                key={r.id}
+                date={r.created_at}
+                content={r.content}
+                hideIfLatest={latest === r.content}
+              />
+            ))}
+          </div>
+        </>
+      )}
+
+      {keyReady && recent.length === 0 && trendReports.length === 0 && (
+        <EmptyState
+          mood="wave"
+          title="还没有可分析的数据"
+          subtitle="记录几次练习后再回来，让小教练大显身手！"
+        />
+      )}
+    </div>
+  )
+}
+
+function ReportCard({
+  date,
+  content,
+  hideIfLatest,
+}: {
+  date: string
+  content: string
+  hideIfLatest?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  if (hideIfLatest) return null
+  return (
+    <div className="card p-4">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center justify-between"
+      >
+        <span className="text-sm font-bold text-ink">
+          🗓️ {format(parseISO(date), 'M月d日 HH:mm')} 的分析
+        </span>
+        <span className="text-xs text-coral-deep">{open ? '收起' : '展开'}</span>
+      </button>
+      {open && (
+        <div className="mt-2 border-t border-peach pt-2">
+          <AiBubble title="教练级分析" content={content} />
+        </div>
+      )}
+    </div>
+  )
+}
