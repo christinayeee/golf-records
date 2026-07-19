@@ -81,7 +81,7 @@ AI 由 [DeepSeek](https://platform.deepseek.com/api_keys) 驱动，经服务器�
 2. 在**部署平台（Vercel）→ 项目 → Settings → Environment Variables** 添加：
    `DEEPSEEK_API_KEY = sk-...`（**不要**加 `VITE_` 前缀）。
 3. **Redeploy** 一次。之后 App「教练」页即可用；在 **我的 → AI 设置** 可选模型
-   （`deepseek-chat` 默认 / `deepseek-reasoner` / 自定义型号名）。
+   （`deepseek-v4-flash` 默认 / `deepseek-v4-pro` / 自定义型号名）。
 
 > 注意：本地 `npm run dev` 不会运行 `/api/coach`，所以 AI 功能仅在部署后可用；记录/趋势等其余功能本地照常。
 

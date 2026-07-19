@@ -43,6 +43,12 @@ export default async function handler(req: Request): Promise<Response> {
     return json({ error: '请求格式不对' }, 400)
   }
 
+  // 兜底：只接受 deepseek 系列型号，旧客户端缓存里可能残留非法型号（如 claude-*）
+  const requested = (payload.model ?? '').trim()
+  const model = requested.toLowerCase().startsWith('deepseek')
+    ? requested
+    : 'deepseek-v4-flash'
+
   const messages = [
     payload.system ? { role: 'system', content: payload.system } : null,
     { role: 'user', content: payload.user ?? '' },
@@ -57,7 +63,7 @@ export default async function handler(req: Request): Promise<Response> {
         authorization: `Bearer ${key}`,
       },
       body: JSON.stringify({
-        model: payload.model || 'deepseek-chat',
+        model,
         max_tokens: payload.maxTokens ?? 1500,
         messages,
       }),

@@ -8,25 +8,31 @@ const KEY = 'birdie.ai.settings'
 
 export const MODEL_OPTIONS = [
   {
-    value: 'deepseek-chat',
-    label: 'DeepSeek Chat (V3)',
-    hint: '通用、快、便宜，日常点评推荐',
+    value: 'deepseek-v4-flash',
+    label: 'DeepSeek V4 Flash',
+    hint: '快、便宜，日常点评推荐',
   },
   {
-    value: 'deepseek-reasoner',
-    label: 'DeepSeek Reasoner (R1)',
-    hint: '推理更强、分析更深，稍慢一些',
+    value: 'deepseek-v4-pro',
+    label: 'DeepSeek V4 Pro',
+    hint: '更强、分析更深，稍慢一些',
   },
 ] as const
 
-export const DEFAULT_MODEL = 'deepseek-chat'
+export const DEFAULT_MODEL = 'deepseek-v4-flash'
+
+// 只接受 deepseek 系列型号；旧版残留的 claude-* 等一律回退到默认，避免把非法型号发给 DeepSeek
+function normalizeModel(m?: string): string {
+  const v = (m ?? '').trim()
+  return v.toLowerCase().startsWith('deepseek') ? v : DEFAULT_MODEL
+}
 
 export function loadAiSettings(): AiSettings {
   try {
     const raw = localStorage.getItem(KEY)
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<AiSettings>
-      return { model: parsed.model || DEFAULT_MODEL }
+      return { model: normalizeModel(parsed.model) }
     }
   } catch {
     /* ignore */
