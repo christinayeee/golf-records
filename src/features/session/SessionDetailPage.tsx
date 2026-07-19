@@ -8,7 +8,7 @@ import { Mascot } from '@/components/Mascot'
 import { AiBubble } from '@/features/coach/AiBubble'
 import { useSession } from '@/lib/queries'
 import { deleteSession, saveAiReport } from '@/lib/db'
-import { reviewSession, AiError } from '@/lib/anthropic'
+import { reviewSession, AiError } from '@/lib/ai'
 import { loadAiSettings } from '@/lib/settings'
 import { aggregateSessionByClub } from '@/lib/stats'
 import {

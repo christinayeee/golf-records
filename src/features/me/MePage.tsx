@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Download, ExternalLink, Eye, EyeOff, KeyRound, LogOut, Upload } from 'lucide-react'
+import { CheckCircle2, Download, ExternalLink, LogOut, Sparkles, Upload } from 'lucide-react'
 import { PageHeader } from '@/components/ui'
 import { Mascot } from '@/components/Mascot'
 import { useAuth } from '@/features/auth/useAuth'
+import { useAiHealth } from '@/lib/queries'
 import { supabase } from '@/lib/supabase'
 import {
   DEFAULT_MODEL,
@@ -16,17 +17,19 @@ import { exportBackup, importBackup } from '@/lib/backup'
 export function MePage() {
   const { email } = useAuth()
   const qc = useQueryClient()
+  const { data: health } = useAiHealth()
   const initial = loadAiSettings()
 
-  const [apiKey, setApiKey] = useState(initial.apiKey)
+  const isPreset = MODEL_OPTIONS.some((m) => m.value === initial.model)
   const [model, setModel] = useState(initial.model || DEFAULT_MODEL)
-  const [showKey, setShowKey] = useState(false)
+  const [custom, setCustom] = useState(isPreset ? '' : initial.model)
   const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState<string>('')
   const fileRef = useRef<HTMLInputElement>(null)
 
   function save() {
-    saveAiSettings({ apiKey: apiKey.trim(), model })
+    const chosen = custom.trim() || model
+    saveAiSettings({ model: chosen })
     setSaved(true)
     setTimeout(() => setSaved(false), 1800)
   }
@@ -71,71 +74,88 @@ export function MePage() {
 
       {/* AI 设置 */}
       <h2 className="mb-2 mt-6 flex items-center gap-2 px-1 text-base font-bold text-ink">
-        <KeyRound size={18} className="text-coral-deep" /> AI 设置
+        <Sparkles size={18} className="text-coral-deep" /> AI 教练设置
       </h2>
       <div className="card space-y-4 p-4">
-        <div>
-          <label className="field-label">Claude API Key</label>
-          <div className="relative">
-            <input
-              type={showKey ? 'text' : 'password'}
-              className="field-input pr-11"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder="sk-ant-..."
-              autoComplete="off"
-            />
-            <button
-              type="button"
-              onClick={() => setShowKey((s) => !s)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-soft"
-            >
-              {showKey ? <EyeOff size={18} /> : <Eye size={18} />}
-            </button>
+        {/* 引擎 + 就绪状态 */}
+        <div className="flex items-center justify-between rounded-2xl bg-sage-soft/30 px-4 py-3">
+          <div>
+            <div className="text-sm font-bold text-ink">AI 引擎：DeepSeek 🐋</div>
+            <div className="text-xs text-ink-soft">
+              {health === undefined
+                ? '检测中…'
+                : health
+                  ? '服务器已配置 Key，随时可用'
+                  : '尚未就绪，见下方提示'}
+            </div>
           </div>
-          <p className="mt-1.5 text-xs text-ink-soft/80">
-            🔒 只保存在这台设备本地，不会上传云端。
-            <a
-              href="https://console.anthropic.com/settings/keys"
-              target="_blank"
-              rel="noreferrer"
-              className="ml-1 inline-flex items-center gap-0.5 font-semibold text-coral-deep"
-            >
-              获取 Key <ExternalLink size={11} />
-            </a>
-          </p>
+          {health && <CheckCircle2 size={22} className="text-sage-deep" />}
         </div>
 
+        {health === false && (
+          <div className="rounded-2xl bg-butter/40 px-4 py-3 text-xs leading-relaxed text-ink">
+            AI 由服务器统一调用，需要在部署平台 <b>Vercel</b> 配置密钥：
+            <ol className="mt-1 list-decimal space-y-0.5 pl-4">
+              <li>
+                去
+                <a
+                  href="https://platform.deepseek.com/api_keys"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mx-1 inline-flex items-center gap-0.5 font-semibold text-coral-deep"
+                >
+                  DeepSeek 平台 <ExternalLink size={10} />
+                </a>
+                建一个 API Key
+              </li>
+              <li>
+                Vercel → 项目 → Settings → Environment Variables，加
+                <code className="mx-1 rounded bg-peach px-1 py-0.5">DEEPSEEK_API_KEY</code>
+              </li>
+              <li>Deployments → Redeploy</li>
+            </ol>
+          </div>
+        )}
+
+        {/* 型号选择 */}
         <div>
           <label className="field-label">教练模型</label>
           <div className="space-y-2">
-            {MODEL_OPTIONS.map((m) => (
-              <button
-                key={m.value}
-                type="button"
-                onClick={() => setModel(m.value)}
-                className={`flex w-full items-start gap-3 rounded-2xl border-2 p-3 text-left transition-colors ${
-                  model === m.value
-                    ? 'border-coral bg-coral-soft/20'
-                    : 'border-peach bg-white'
-                }`}
-              >
-                <span
-                  className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${
-                    model === m.value ? 'border-coral bg-coral' : 'border-peach'
+            {MODEL_OPTIONS.map((m) => {
+              const active = !custom.trim() && model === m.value
+              return (
+                <button
+                  key={m.value}
+                  type="button"
+                  onClick={() => {
+                    setModel(m.value)
+                    setCustom('')
+                  }}
+                  className={`flex w-full items-start gap-3 rounded-2xl border-2 p-3 text-left transition-colors ${
+                    active ? 'border-coral bg-coral-soft/20' : 'border-peach bg-white'
                   }`}
                 >
-                  {model === m.value && (
-                    <span className="h-2 w-2 rounded-full bg-white" />
-                  )}
-                </span>
-                <span>
-                  <span className="block text-sm font-bold text-ink">{m.label}</span>
-                  <span className="block text-xs text-ink-soft">{m.hint}</span>
-                </span>
-              </button>
-            ))}
+                  <span
+                    className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${
+                      active ? 'border-coral bg-coral' : 'border-peach'
+                    }`}
+                  >
+                    {active && <span className="h-2 w-2 rounded-full bg-white" />}
+                  </span>
+                  <span>
+                    <span className="block text-sm font-bold text-ink">{m.label}</span>
+                    <span className="block text-xs text-ink-soft">{m.hint}</span>
+                  </span>
+                </button>
+              )
+            })}
           </div>
+          <input
+            className="field-input mt-2 text-sm"
+            value={custom}
+            onChange={(e) => setCustom(e.target.value)}
+            placeholder="或自定义型号名（如 deepseek-v4-flash）"
+          />
         </div>
 
         <button onClick={save} className="btn-primary w-full">

@@ -18,7 +18,7 @@
 |---|---|---|
 | 📝 | **批量记录（逐杆）** | 面向测距仪/弹道仪数据。两种录入：**粘贴导入**（整段文本一键解析、自动按球杆分组、忽略标题行）和**手动快速表格**。每杆字段：杆速 / 球速 / 起飞角 / Side / 飞行轨迹 / Carry / 滚动 / 总距离，自动算 Smash Factor。完成有彩纸庆祝 🎉 |
 | 📊 | **趋势看板** | 连续打卡 streak、可爱印章打卡日历、近 14 天杆量、各号杆「Carry / 总距」双线趋势、Smash 与稳定性(离散度)、**号杆间距(gapping)**、各号杆一览 |
-| 🤖 | **AI 小教练** | 单次练习「教练点评」＋ 综合「教练级分析」（优势 / 待改进 / 训练计划），用你自己的 Claude API Key，本地调用 |
+| 🤖 | **AI 小教练** | 单次练习「教练点评」＋ 综合「教练级分析」（优势 / 待改进 / 训练计划）。由 **DeepSeek** 驱动，经 Vercel 中转函数 `/api/coach` 调用（Key 只在服务器端） |
 | 🐣 | **陪伴与备份** | 小球童吉祥物贯穿全程；数据一键导出 / 导入 JSON 备份 |
 
 整体走**马卡龙柔和风**（奶油底 + 珊瑚粉 + 鼠尾草绿 + 黄油黄），圆润卡片、弹性微动效、下拉庆祝等小巧思。
@@ -27,7 +27,7 @@
 
 - **前端**：Vite + React + TypeScript，Tailwind CSS，Framer Motion（动效），Recharts（图表），React Router，TanStack Query
 - **云端同步 / 登录 / 数据库**：[Supabase](https://supabase.com)（托管 Postgres + Auth + 行级安全 RLS，免维护服务器）
-- **AI**：Anthropic Claude API，浏览器直连（Key 仅存本地 `localStorage`）
+- **AI**：DeepSeek（OpenAI 兼容）。经 Vercel Edge 中转函数 `api/coach.ts` 调用，Key 存服务器端环境变量，浏览器不接触
 - **PWA**：vite-plugin-pwa（可「添加到主屏幕」、离线缓存）
 
 ## 🚀 快速开始
@@ -73,10 +73,17 @@ npm run dev
 杆名会智能归一化（如 `7号铁→7 号铁`、`5号hybrid→5 号铁木`、`1号木→一号木`），预览里可下拉纠正；
 识别不了的杆名会原样保留。也可切到「手动」模式逐行快速补录。
 
-### 4. 接入 AI（可选）
+### 4. 接入 AI（DeepSeek，可选）
 
-进入 **我的 → AI 设置**，填入你的 [Claude API Key](https://console.anthropic.com/settings/keys)、选择模型（默认 Sonnet 5）。
-Key 只保存在这台设备的浏览器本地，**不会上传云端**，AI 请求由你的手机直接发给 Anthropic。
+AI 由 [DeepSeek](https://platform.deepseek.com/api_keys) 驱动，经服务器端中转函数 `api/coach.ts` 调用（避开浏览器跨域，Key 不暴露给前端）。配置方式：
+
+1. 去 [DeepSeek 平台](https://platform.deepseek.com/api_keys) 建一个 API Key（`sk-...`）。
+2. 在**部署平台（Vercel）→ 项目 → Settings → Environment Variables** 添加：
+   `DEEPSEEK_API_KEY = sk-...`（**不要**加 `VITE_` 前缀）。
+3. **Redeploy** 一次。之后 App「教练」页即可用；在 **我的 → AI 设置** 可选模型
+   （`deepseek-chat` 默认 / `deepseek-reasoner` / 自定义型号名）。
+
+> 注意：本地 `npm run dev` 不会运行 `/api/coach`，所以 AI 功能仅在部署后可用；记录/趋势等其余功能本地照常。
 
 ## 📱 装到手机主屏
 

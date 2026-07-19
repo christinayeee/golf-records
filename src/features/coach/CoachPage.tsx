@@ -6,10 +6,10 @@ import { format, parseISO } from 'date-fns'
 import { PageHeader, Spinner, EmptyState } from '@/components/ui'
 import { Mascot } from '@/components/Mascot'
 import { AiBubble } from './AiBubble'
-import { useAiReports, useSessions } from '@/lib/queries'
-import { analyzeTrend, AiError } from '@/lib/anthropic'
+import { useAiHealth, useAiReports, useSessions } from '@/lib/queries'
+import { analyzeTrend, AiError } from '@/lib/ai'
 import { saveAiReport } from '@/lib/db'
-import { hasApiKey, loadAiSettings } from '@/lib/settings'
+import { loadAiSettings } from '@/lib/settings'
 import type { SessionWithShots } from '@/lib/domain'
 
 const ANALYZE_COUNT = 10
@@ -18,8 +18,9 @@ export function CoachPage() {
   const qc = useQueryClient()
   const { data: sessions, isLoading } = useSessions()
   const { data: reports } = useAiReports()
+  const { data: health } = useAiHealth()
   const [latest, setLatest] = useState<string | null>(null)
-  const keyReady = hasApiKey()
+  const keyReady = health !== false // 加载中(undefined)时不拦，避免闪烁
 
   const analyze = useMutation({
     mutationFn: async (list: SessionWithShots[]) => {
@@ -46,13 +47,15 @@ export function CoachPage() {
     <div className="pb-4">
       <PageHeader title="AI 小教练" emoji="🤖" subtitle="用你的数据，给你教练级的分析与建议" />
 
-      {!keyReady && (
+      {health === false && (
         <div className="mt-3 rounded-2xl bg-butter/40 px-4 py-3 text-sm text-ink">
-          还没配置 AI 呢～去
+          AI 还没就绪～需要在部署平台 <b>Vercel</b> 的环境变量里配置
+          <code className="mx-1 rounded bg-peach px-1.5 py-0.5 text-xs">DEEPSEEK_API_KEY</code>
+          再重新部署。详见
           <Link to="/me" className="mx-1 font-bold text-coral-deep underline">
             我的 → AI 设置
           </Link>
-          填入你的 Claude API Key 就能用啦 🐣
+          🐣
         </div>
       )}
 
