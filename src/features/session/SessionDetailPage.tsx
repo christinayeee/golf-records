@@ -10,15 +10,89 @@ import { useSession } from '@/lib/queries'
 import { deleteSession, saveAiReport } from '@/lib/db'
 import { reviewSession, AiError } from '@/lib/anthropic'
 import { loadAiSettings } from '@/lib/settings'
+import { aggregateSessionByClub } from '@/lib/stats'
 import {
-  BALL_FLIGHT_MAP,
   MOOD_MAP,
   clubLabel,
-  type SessionWithEntries,
+  flightLabel,
+  type SessionWithShots,
+  type Shot,
 } from '@/lib/domain'
 
-function dispLabel(d: string | null) {
-  return d === 'left' ? '偏左' : d === 'right' ? '偏右' : d === 'center' ? '居中' : '—'
+const COLS: { key: keyof Shot; label: string; digits?: number }[] = [
+  { key: 'club_speed', label: '杆速' },
+  { key: 'ball_speed', label: '球速' },
+  { key: 'launch_angle', label: '起飞' },
+  { key: 'side_angle', label: 'Side' },
+  { key: 'carry', label: 'Carry', digits: 0 },
+  { key: 'roll', label: '滚动', digits: 0 },
+  { key: 'total_distance', label: '总距', digits: 0 },
+]
+
+function cell(v: number | null | undefined, digits?: number): string {
+  if (v == null) return '—'
+  return digits === 0 ? String(Math.round(v)) : String(v)
+}
+
+function ClubBlock({ session, club }: { session: SessionWithShots; club: string }) {
+  const shots = session.shots
+    .filter((s) => s.club === club)
+    .sort((a, b) => (a.shot_no ?? 0) - (b.shot_no ?? 0))
+  const agg = aggregateSessionByClub(session).find((a) => a.club === club)!
+
+  return (
+    <Card className="p-3">
+      <div className="flex items-center justify-between">
+        <span className="font-bold text-ink">{clubLabel(club)}</span>
+        <span className="text-xs text-ink-soft">{shots.length} 杆</span>
+      </div>
+      {/* 汇总 */}
+      <div className="mt-2 grid grid-cols-4 gap-1.5 text-center">
+        {[
+          { l: '均Carry', v: agg.avgCarry != null ? `${agg.avgCarry}` : '—' },
+          { l: '最远', v: agg.bestCarry != null ? `${agg.bestCarry}` : '—' },
+          { l: 'Smash', v: agg.smash != null ? `${agg.smash}` : '—' },
+          { l: '稳定σ', v: agg.carryStd != null ? `${agg.carryStd}` : '—' },
+        ].map((x) => (
+          <div key={x.l} className="rounded-xl bg-coral-soft/25 py-1.5">
+            <div className="text-sm font-bold text-ink">{x.v}</div>
+            <div className="text-[10px] text-ink-soft">{x.l}</div>
+          </div>
+        ))}
+      </div>
+      {/* 逐杆表 */}
+      <div className="mt-2 overflow-x-auto no-scrollbar">
+        <table className="w-full min-w-[420px] border-collapse text-center text-xs">
+          <thead>
+            <tr className="text-ink-soft">
+              <th className="py-1 font-semibold">#</th>
+              {COLS.map((c) => (
+                <th key={c.key} className="py-1 font-semibold">
+                  {c.label}
+                </th>
+              ))}
+              <th className="py-1 font-semibold">球路</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shots.map((s, i) => (
+              <tr key={s.id} className={i % 2 ? 'bg-peach/20' : ''}>
+                <td className="py-1 text-ink-soft">{s.shot_no ?? i + 1}</td>
+                {COLS.map((c) => (
+                  <td key={c.key} className="py-1 text-ink">
+                    {cell(s[c.key] as number | null, c.digits)}
+                  </td>
+                ))}
+                <td className="py-1 text-ink">
+                  {s.ball_flight ? flightLabel(s.ball_flight) : '—'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  )
 }
 
 export function SessionDetailPage() {
@@ -31,7 +105,7 @@ export function SessionDetailPage() {
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const reviewMutation = useMutation({
-    mutationFn: async (s: SessionWithEntries) => {
+    mutationFn: async (s: SessionWithShots) => {
       const text = await reviewSession(s)
       await saveAiReport({
         type: 'single',
@@ -57,9 +131,9 @@ export function SessionDetailPage() {
 
   if (isLoading) return <Spinner label="加载中…" />
   if (!session)
-    return (
-      <div className="pt-20 text-center text-ink-soft">找不到这次记录 🥲</div>
-    )
+    return <div className="pt-20 text-center text-ink-soft">找不到这次记录 🥲</div>
+
+  const clubs = aggregateSessionByClub(session).map((a) => a.club)
 
   return (
     <div className="pb-8">
@@ -75,9 +149,7 @@ export function SessionDetailPage() {
             {format(parseISO(session.played_at), 'M月d日 HH:mm')}
             {session.weather && <span className="ml-1">{session.weather}</span>}
           </h1>
-          {session.location && (
-            <p className="text-sm text-ink-soft">{session.location}</p>
-          )}
+          {session.location && <p className="text-sm text-ink-soft">{session.location}</p>}
         </div>
         <button
           onClick={() => setConfirmDelete(true)}
@@ -90,19 +162,15 @@ export function SessionDetailPage() {
       {/* 概览 */}
       <div className="mt-3 flex gap-3">
         <div className="flex flex-1 flex-col items-center rounded-2xl bg-coral-soft/40 py-3">
-          <div className="text-2xl font-bold text-ink">{session.total_balls ?? 0}</div>
-          <div className="text-xs font-semibold text-ink-soft">球数</div>
+          <div className="text-2xl font-bold text-ink">{session.shots.length}</div>
+          <div className="text-xs font-semibold text-ink-soft">总杆数</div>
         </div>
         <div className="flex flex-1 flex-col items-center rounded-2xl bg-sage-soft/50 py-3">
-          <div className="text-2xl font-bold text-ink">
-            {session.club_entries.length}
-          </div>
+          <div className="text-2xl font-bold text-ink">{clubs.length}</div>
           <div className="text-xs font-semibold text-ink-soft">球杆</div>
         </div>
         <div className="flex flex-1 flex-col items-center rounded-2xl bg-sky/30 py-3">
-          <div className="text-2xl font-bold text-ink">
-            {session.duration_min ?? '—'}
-          </div>
+          <div className="text-2xl font-bold text-ink">{session.duration_min ?? '—'}</div>
           <div className="text-xs font-semibold text-ink-soft">分钟</div>
         </div>
         <div className="flex flex-1 flex-col items-center rounded-2xl bg-butter/40 py-3">
@@ -119,55 +187,17 @@ export function SessionDetailPage() {
         </div>
       )}
 
-      {/* 逐杆明细 */}
-      <h2 className="mb-2 mt-5 px-1 text-base font-bold text-ink">逐杆记录</h2>
+      {/* 逐杆（按球杆分组）*/}
+      <h2 className="mb-2 mt-5 px-1 text-base font-bold text-ink">逐杆数据</h2>
       <div className="space-y-3">
-        {session.club_entries.length === 0 && (
-          <p className="px-1 text-sm text-ink-soft">这次没有逐杆明细。</p>
+        {clubs.length === 0 && (
+          <p className="px-1 text-sm text-ink-soft">这次没有逐杆数据。</p>
         )}
-        {session.club_entries.map((e) => (
-          <Card key={e.id} className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-ink">{clubLabel(e.club)}</span>
-              {e.contact_quality != null && (
-                <span className="text-sm">{'⭐'.repeat(e.contact_quality)}</span>
-              )}
-            </div>
-            <div className="mt-2 grid grid-cols-3 gap-2 text-center text-sm">
-              <div className="rounded-xl bg-peach/40 py-1.5">
-                <div className="font-bold text-ink">{e.ball_count ?? '—'}</div>
-                <div className="text-xs text-ink-soft">球数</div>
-              </div>
-              <div className="rounded-xl bg-peach/40 py-1.5">
-                <div className="font-bold text-ink">{e.target_distance ?? '—'}</div>
-                <div className="text-xs text-ink-soft">目标 m</div>
-              </div>
-              <div className="rounded-xl bg-peach/40 py-1.5">
-                <div className="font-bold text-ink">{e.avg_carry ?? '—'}</div>
-                <div className="text-xs text-ink-soft">carry m</div>
-              </div>
-            </div>
-            <div className="mt-2 flex flex-wrap gap-2 text-xs">
-              {e.ball_flight && (
-                <span className="rounded-pill bg-sage-soft/50 px-2.5 py-1 font-semibold text-sage-deep">
-                  {BALL_FLIGHT_MAP[e.ball_flight]?.emoji}{' '}
-                  {BALL_FLIGHT_MAP[e.ball_flight]?.label}
-                </span>
-              )}
-              {e.dispersion && (
-                <span className="rounded-pill bg-sky/30 px-2.5 py-1 font-semibold text-ink">
-                  方向 {dispLabel(e.dispersion)}
-                </span>
-              )}
-            </div>
-            {e.notes && (
-              <p className="mt-2 text-sm text-ink-soft">📝 {e.notes}</p>
-            )}
-          </Card>
+        {clubs.map((club) => (
+          <ClubBlock key={club} session={session} club={club} />
         ))}
       </div>
 
-      {/* 心得 */}
       {(session.highlight || session.improve) && (
         <div className="mt-5 space-y-2">
           {session.highlight && (
@@ -211,16 +241,12 @@ export function SessionDetailPage() {
         {review && <AiBubble title="小教练的点评" content={review} />}
       </div>
 
-      {/* 删除确认 */}
       {confirmDelete && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-8"
           onClick={() => setConfirmDelete(false)}
         >
-          <div
-            className="card w-full p-6 text-center"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div className="card w-full p-6 text-center" onClick={(e) => e.stopPropagation()}>
             <div className="text-3xl">🗑️</div>
             <h3 className="mt-2 font-bold text-ink">删除这次记录？</h3>
             <p className="mt-1 text-sm text-ink-soft">删除后就找不回来啦。</p>

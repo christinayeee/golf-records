@@ -67,7 +67,7 @@ export function HomePage() {
         <div className="mt-3 flex gap-3">
           <StatTile value={t.days} label="练习天数" emoji="📅" accent="sage" />
           <StatTile value={t.sessions} label="总场次" emoji="🏌️" accent="sky" />
-          <StatTile value={t.balls} label="累计球数" emoji="⚪" accent="butter" />
+          <StatTile value={t.shots} label="累计杆数" emoji="⚪" accent="butter" />
         </div>
       )}
 
@@ -103,7 +103,7 @@ export function HomePage() {
       ) : (
         <div className="space-y-3">
           {sessions.map((s) => {
-            const clubs = [...new Set(s.club_entries.map((e) => clubLabel(e.club)))]
+            const clubs = [...new Set(s.shots.map((e) => clubLabel(e.club)))]
             return (
               <Card key={s.id} onClick={() => navigate(`/session/${s.id}`)}>
                 <div className="flex items-start justify-between">
@@ -123,12 +123,8 @@ export function HomePage() {
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="font-bold text-coral-deep">
-                      {s.total_balls ?? 0} 球
-                    </div>
-                    <div className="text-xs text-ink-soft">
-                      {s.club_entries.length} 支杆
-                    </div>
+                    <div className="font-bold text-coral-deep">{s.shots.length} 杆</div>
+                    <div className="text-xs text-ink-soft">{clubs.length} 支球杆</div>
                   </div>
                 </div>
                 {s.focus && (

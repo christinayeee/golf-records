@@ -13,13 +13,13 @@ import {
 } from 'date-fns'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { motion } from 'framer-motion'
-import type { SessionWithEntries } from '@/lib/domain'
+import type { SessionWithShots } from '@/lib/domain'
 import { practiceDays } from '@/lib/stats'
 
 const WEEK = ['一', '二', '三', '四', '五', '六', '日']
 const STAMPS = ['🌸', '🌼', '⭐', '🏌️', '🎯']
 
-export function StreakCalendar({ sessions }: { sessions: SessionWithEntries[] }) {
+export function StreakCalendar({ sessions }: { sessions: SessionWithShots[] }) {
   const [month, setMonth] = useState(startOfMonth(new Date()))
   const days = useMemo(() => practiceDays(sessions), [sessions])
 
@@ -101,6 +101,6 @@ export function StreakCalendar({ sessions }: { sessions: SessionWithEntries[] })
 }
 
 // 供其它组件复用：判断今天是否已练
-export function practicedToday(sessions: SessionWithEntries[]): boolean {
+export function practicedToday(sessions: SessionWithShots[]): boolean {
   return sessions.some((s) => isSameDay(new Date(s.played_at), new Date()))
 }

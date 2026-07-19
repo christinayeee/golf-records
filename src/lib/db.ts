@@ -3,15 +3,11 @@ import { supabase } from './supabase'
 import type {
   AiReport,
   AiReportType,
-  ClubEntryDraft,
   Session,
   SessionDraft,
-  SessionWithEntries,
+  SessionWithShots,
+  ShotDraft,
 } from './domain'
-
-function sumBalls(entries: ClubEntryDraft[]): number {
-  return entries.reduce((acc, e) => acc + (e.ball_count ?? 0), 0)
-}
 
 export async function getCurrentUserId(): Promise<string> {
   const { data } = await supabase.auth.getUser()
@@ -20,45 +16,45 @@ export async function getCurrentUserId(): Promise<string> {
 }
 
 // 拉取所有练习（含逐杆明细），按时间倒序
-export async function fetchSessions(): Promise<SessionWithEntries[]> {
+export async function fetchSessions(): Promise<SessionWithShots[]> {
   const { data, error } = await supabase
     .from('sessions')
-    .select('*, club_entries(*)')
+    .select('*, shots(*)')
     .order('played_at', { ascending: false })
   if (error) throw error
-  return (data ?? []) as SessionWithEntries[]
+  return (data ?? []) as SessionWithShots[]
 }
 
-export async function fetchSession(id: string): Promise<SessionWithEntries | null> {
+export async function fetchSession(id: string): Promise<SessionWithShots | null> {
   const { data, error } = await supabase
     .from('sessions')
-    .select('*, club_entries(*)')
+    .select('*, shots(*)')
     .eq('id', id)
     .maybeSingle()
   if (error) throw error
-  return (data as SessionWithEntries) ?? null
+  return (data as SessionWithShots) ?? null
 }
 
 // 新建一次练习 + 逐杆明细
 export async function createSession(
   draft: SessionDraft,
-  entries: ClubEntryDraft[],
+  shots: ShotDraft[],
 ): Promise<Session> {
   const userId = await getCurrentUserId()
   const { data: session, error } = await supabase
     .from('sessions')
-    .insert({ ...draft, user_id: userId, total_balls: sumBalls(entries) })
+    .insert({ ...draft, user_id: userId, total_balls: shots.length })
     .select()
     .single()
   if (error) throw error
 
-  if (entries.length) {
-    const rows = entries.map((e) => ({
-      ...e,
+  if (shots.length) {
+    const rows = shots.map((s) => ({
+      ...s,
       session_id: session.id,
       user_id: userId,
     }))
-    const { error: e2 } = await supabase.from('club_entries').insert(rows)
+    const { error: e2 } = await supabase.from('shots').insert(rows)
     if (e2) throw e2
   }
   return session as Session

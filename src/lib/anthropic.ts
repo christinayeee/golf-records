@@ -2,7 +2,7 @@
 // 使用 anthropic-dangerous-direct-browser-access 允许从前端直接调用。
 import { loadAiSettings } from './settings'
 import { buildSinglePrompt, buildTrendPrompt } from './coachPrompt'
-import type { SessionWithEntries } from './domain'
+import type { SessionWithShots } from './domain'
 
 const API_URL = 'https://api.anthropic.com/v1/messages'
 
@@ -71,24 +71,26 @@ async function callClaude({ system, user, maxTokens = 1400 }: CallOpts): Promise
 
 const SYSTEM_COACH =
   '你是一位温柔又专业的高尔夫教练，正在陪伴一位业余爱好者进步。' +
-  '你会用中文、鼓励的语气，但给出的建议要具体、专业、可执行。' +
-  '基于用户练习场的击球数据（号杆、球数、目标距离、平均 carry、击球质量 1-5 星、球路、方向散布、心情、心得）做分析，' +
-  '避免空话套话，多给可以下次就练的小练习（drill）。适当使用 emoji 让语气亲切，但不要过度。'
+  '用户提供的是练习场「测距仪/弹道仪」逐杆数据的汇总统计：每支杆的平均/最远 Carry、总距离、' +
+  '球速与杆速、Smash Factor(球速/杆速，判断击球效率)、Carry 离散(标准差，判断稳定性)、方向偏移 Side(负偏左正偏右)、' +
+  '起飞角、球路分布，以及号杆间距(gapping)。' +
+  '请据此给出专业、具体、可执行的中文分析：解读 Smash 效率、起飞条件、方向离散与稳定性、号杆间距是否合理，' +
+  '并多给能下次就练的小练习(drill)。语气温暖鼓励，适当使用 emoji，但不要空话套话、不要过度。'
 
 // 单次练习点评
-export async function reviewSession(session: SessionWithEntries): Promise<string> {
+export async function reviewSession(session: SessionWithShots): Promise<string> {
   return callClaude({
     system: SYSTEM_COACH,
     user: buildSinglePrompt(session),
-    maxTokens: 1000,
+    maxTokens: 1100,
   })
 }
 
 // 趋势 / 教练级综合分析
-export async function analyzeTrend(sessions: SessionWithEntries[]): Promise<string> {
+export async function analyzeTrend(sessions: SessionWithShots[]): Promise<string> {
   return callClaude({
     system: SYSTEM_COACH,
     user: buildTrendPrompt(sessions),
-    maxTokens: 1800,
+    maxTokens: 1900,
   })
 }

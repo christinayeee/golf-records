@@ -1,107 +1,121 @@
-// 领域模型：号杆、球路、方向散布、心情等常量与类型
-
-export type ClubValue =
-  | 'driver'
-  | '3w'
-  | '5w'
-  | '7w'
-  | '3h'
-  | '4h'
-  | '5h'
-  | '3i'
-  | '4i'
-  | '5i'
-  | '6i'
-  | '7i'
-  | '8i'
-  | '9i'
-  | 'pw'
-  | 'gw'
-  | 'sw'
-  | 'lw'
+// 领域模型：球杆（含归一化）、飞行轨迹、心情、逐杆(shot) 数据类型
+// 单位约定：距离 = 码(yd)，速度 = mph，角度 = 度
 
 export interface ClubDef {
-  value: ClubValue
+  value: string // 规范键
   label: string // 中文简称
   emoji: string
   group: '木杆' | '铁木杆' | '铁杆' | '挖起杆'
+  aliases: string[] // 用于从弹道仪杆名归一化（小写、去空格后匹配）
 }
 
-// 练习场以全挥杆球杆为主（不含推杆）
+// 规范球杆表（含常见中英文别名）
 export const CLUBS: ClubDef[] = [
-  { value: 'driver', label: '一号木', emoji: '🏌️', group: '木杆' },
-  { value: '3w', label: '三号木', emoji: '🌲', group: '木杆' },
-  { value: '5w', label: '五号木', emoji: '🌲', group: '木杆' },
-  { value: '7w', label: '七号木', emoji: '🌲', group: '木杆' },
-  { value: '3h', label: '三号铁木', emoji: '🪵', group: '铁木杆' },
-  { value: '4h', label: '四号铁木', emoji: '🪵', group: '铁木杆' },
-  { value: '5h', label: '五号铁木', emoji: '🪵', group: '铁木杆' },
-  { value: '3i', label: '3 号铁', emoji: '⛳', group: '铁杆' },
-  { value: '4i', label: '4 号铁', emoji: '⛳', group: '铁杆' },
-  { value: '5i', label: '5 号铁', emoji: '⛳', group: '铁杆' },
-  { value: '6i', label: '6 号铁', emoji: '⛳', group: '铁杆' },
-  { value: '7i', label: '7 号铁', emoji: '⛳', group: '铁杆' },
-  { value: '8i', label: '8 号铁', emoji: '⛳', group: '铁杆' },
-  { value: '9i', label: '9 号铁', emoji: '⛳', group: '铁杆' },
-  { value: 'pw', label: 'P 杆', emoji: '🥅', group: '挖起杆' },
-  { value: 'gw', label: 'G 杆', emoji: '🥅', group: '挖起杆' },
-  { value: 'sw', label: 'S 杆', emoji: '🏖️', group: '挖起杆' },
-  { value: 'lw', label: 'L 杆', emoji: '🏖️', group: '挖起杆' },
+  { value: 'driver', label: '一号木', emoji: '🏌️', group: '木杆', aliases: ['driver', '1w', '一号木', '1号木', 'dr'] },
+  { value: '3w', label: '三号木', emoji: '🌲', group: '木杆', aliases: ['3w', '三号木', '3号木', 'w3'] },
+  { value: '5w', label: '五号木', emoji: '🌲', group: '木杆', aliases: ['5w', '五号木', '5号木', 'w5'] },
+  { value: '7w', label: '七号木', emoji: '🌲', group: '木杆', aliases: ['7w', '七号木', '7号木', 'w7'] },
+  { value: '2h', label: '2 号铁木', emoji: '🪵', group: '铁木杆', aliases: ['2h', '2hybrid', '2号hybrid', '二号铁木', '2号铁木', '2号杂'] },
+  { value: '3h', label: '3 号铁木', emoji: '🪵', group: '铁木杆', aliases: ['3h', '3hybrid', '3号hybrid', '三号铁木', '3号铁木', '3号杂'] },
+  { value: '4h', label: '4 号铁木', emoji: '🪵', group: '铁木杆', aliases: ['4h', '4hybrid', '4号hybrid', '四号铁木', '4号铁木', '4号杂'] },
+  { value: '5h', label: '5 号铁木', emoji: '🪵', group: '铁木杆', aliases: ['5h', '5hybrid', '5号hybrid', '五号铁木', '5号铁木', '5号杂'] },
+  { value: '6h', label: '6 号铁木', emoji: '🪵', group: '铁木杆', aliases: ['6h', '6hybrid', '6号hybrid', '6号铁木', '6号杂'] },
+  { value: '3i', label: '3 号铁', emoji: '⛳', group: '铁杆', aliases: ['3i', '3号铁', '3铁', 'i3'] },
+  { value: '4i', label: '4 号铁', emoji: '⛳', group: '铁杆', aliases: ['4i', '4号铁', '4铁', 'i4'] },
+  { value: '5i', label: '5 号铁', emoji: '⛳', group: '铁杆', aliases: ['5i', '5号铁', '5铁', 'i5'] },
+  { value: '6i', label: '6 号铁', emoji: '⛳', group: '铁杆', aliases: ['6i', '6号铁', '6铁', 'i6'] },
+  { value: '7i', label: '7 号铁', emoji: '⛳', group: '铁杆', aliases: ['7i', '7号铁', '7铁', 'i7'] },
+  { value: '8i', label: '8 号铁', emoji: '⛳', group: '铁杆', aliases: ['8i', '8号铁', '8铁', 'i8'] },
+  { value: '9i', label: '9 号铁', emoji: '⛳', group: '铁杆', aliases: ['9i', '9号铁', '9铁', 'i9'] },
+  { value: 'pw', label: 'P 杆', emoji: '🥅', group: '挖起杆', aliases: ['pw', 'p杆', 'p', 'pitching', 'pitchingwedge'] },
+  { value: 'gw', label: 'G 杆', emoji: '🥅', group: '挖起杆', aliases: ['gw', 'g杆', 'aw', 'a杆', 'gap', 'gapwedge'] },
+  { value: 'sw', label: 'S 杆', emoji: '🏖️', group: '挖起杆', aliases: ['sw', 's杆', '沙杆', 'sand', 'sandwedge'] },
+  { value: 'lw', label: 'L 杆', emoji: '🏖️', group: '挖起杆', aliases: ['lw', 'l杆', 'lob', 'lobwedge'] },
 ]
 
 export const CLUB_MAP: Record<string, ClubDef> = Object.fromEntries(
   CLUBS.map((c) => [c.value, c]),
 )
 
+// alias（小写去空格）→ 规范键
+const ALIAS_MAP: Record<string, string> = (() => {
+  const m: Record<string, string> = {}
+  for (const c of CLUBS) {
+    m[c.value.toLowerCase()] = c.value
+    for (const a of c.aliases) m[a.toLowerCase().replace(/\s+/g, '')] = c.value
+  }
+  return m
+})()
+
+// 把任意杆名归一化成规范键；识别不了则返回原始文本（保留自定义杆）
+export function normalizeClub(raw: string): string {
+  const key = raw.trim().toLowerCase().replace(/\s+/g, '')
+  return ALIAS_MAP[key] ?? raw.trim()
+}
+
 export function clubLabel(value: string): string {
   return CLUB_MAP[value]?.label ?? value
 }
 
+export function clubEmoji(value: string): string {
+  return CLUB_MAP[value]?.emoji ?? '🏌️'
+}
+
+// 排序：规范杆按标准顺序，自定义杆排到最后（按字母）
 export function clubOrderIndex(value: string): number {
   const i = CLUBS.findIndex((c) => c.value === value)
   return i === -1 ? 999 : i
 }
 
-// 球路（形状 / 常见失误）
-export type BallFlightValue =
-  | 'straight'
-  | 'draw'
-  | 'fade'
-  | 'hook'
-  | 'slice'
-  | 'pull'
-  | 'push'
-
-export interface BallFlightDef {
-  value: BallFlightValue
-  label: string
-  emoji: string
-  good: boolean // 是否属于「理想/可控」球路
+export function compareClub(a: string, b: string): number {
+  const ia = clubOrderIndex(a)
+  const ib = clubOrderIndex(b)
+  if (ia !== ib) return ia - ib
+  return a.localeCompare(b)
 }
 
-export const BALL_FLIGHTS: BallFlightDef[] = [
-  { value: 'straight', label: '直球', emoji: '🎯', good: true },
-  { value: 'draw', label: '小左曲 draw', emoji: '↩️', good: true },
-  { value: 'fade', label: '小右曲 fade', emoji: '↪️', good: true },
-  { value: 'hook', label: '左曲 hook', emoji: '⤴️', good: false },
-  { value: 'slice', label: '右曲 slice', emoji: '⤵️', good: false },
-  { value: 'pull', label: '拉 pull（偏左）', emoji: '⬅️', good: false },
-  { value: 'push', label: '推 push（偏右）', emoji: '➡️', good: false },
+// ---- 飞行轨迹（文本，弹道仪原样存，显示时映射）----
+export interface FlightDef {
+  key: string // 归一化大写英文
+  label: string
+  emoji: string
+  good: boolean
+}
+export const FLIGHTS: FlightDef[] = [
+  { key: 'STRAIGHT', label: '直球', emoji: '🎯', good: true },
+  { key: 'DRAW', label: '小左曲 draw', emoji: '↩️', good: true },
+  { key: 'FADE', label: '小右曲 fade', emoji: '↪️', good: true },
+  { key: 'HOOK', label: '左曲 hook', emoji: '⤴️', good: false },
+  { key: 'SLICE', label: '右曲 slice', emoji: '⤵️', good: false },
+  { key: 'PULL', label: '拉 pull', emoji: '⬅️', good: false },
+  { key: 'PUSH', label: '推 push', emoji: '➡️', good: false },
 ]
-
-export const BALL_FLIGHT_MAP: Record<string, BallFlightDef> = Object.fromEntries(
-  BALL_FLIGHTS.map((b) => [b.value, b]),
+const FLIGHT_MAP: Record<string, FlightDef> = Object.fromEntries(
+  FLIGHTS.map((f) => [f.key, f]),
 )
 
-// 方向散布
-export type DispersionValue = 'left' | 'center' | 'right'
-export const DISPERSIONS: { value: DispersionValue; label: string; emoji: string }[] = [
-  { value: 'left', label: '偏左', emoji: '👈' },
-  { value: 'center', label: '居中', emoji: '👌' },
-  { value: 'right', label: '偏右', emoji: '👉' },
-]
+export function normalizeFlight(raw: string | null | undefined): string | null {
+  if (!raw) return null
+  const k = raw.trim().toUpperCase().replace(/\s+/g, '')
+  // 兼容中文
+  const zh: Record<string, string> = {
+    直: 'STRAIGHT', 直球: 'STRAIGHT', 左曲: 'HOOK', 右曲: 'SLICE',
+    拉: 'PULL', 推: 'PUSH',
+  }
+  if (zh[raw.trim()]) return zh[raw.trim()]
+  return FLIGHT_MAP[k] ? k : raw.trim().toUpperCase()
+}
 
-// 心情
+export function flightLabel(key: string | null): string {
+  if (!key) return '—'
+  return FLIGHT_MAP[key]?.label ?? key
+}
+export function flightEmoji(key: string | null): string {
+  if (!key) return ''
+  return FLIGHT_MAP[key]?.emoji ?? '🏌️'
+}
+
+// ---- 心情 / 天气 ----
 export interface MoodDef {
   value: string
   emoji: string
@@ -117,19 +131,16 @@ export const MOODS: MoodDef[] = [
 export const MOOD_MAP: Record<string, MoodDef> = Object.fromEntries(
   MOODS.map((m) => [m.value, m]),
 )
-
-// 天气
 export const WEATHERS = ['☀️', '⛅', '☁️', '🌧️', '💨', '🌡️'] as const
 
-// 击球质量：1-5 星
-export const CONTACT_MAX = 5
+// 单位文案
+export const UNIT = { dist: 'yd', speed: 'mph', angle: '°' } as const
 
-// ---- 数据实体类型（对应数据库表）----
-
+// ---- 数据实体类型 ----
 export interface Session {
   id: string
   user_id: string
-  played_at: string // ISO
+  played_at: string
   location: string | null
   duration_min: number | null
   mood: string | null
@@ -137,26 +148,29 @@ export interface Session {
   highlight: string | null
   improve: string | null
   weather: string | null
-  total_balls: number | null
+  total_balls: number | null // 总杆数
   created_at: string
 }
 
-export interface ClubEntry {
+export interface Shot {
   id: string
   session_id: string
   user_id: string
-  club: ClubValue
-  ball_count: number | null
-  target_distance: number | null
-  avg_carry: number | null
-  contact_quality: number | null // 1-5
-  ball_flight: BallFlightValue | null
-  dispersion: DispersionValue | null
+  club: string
+  shot_no: number | null
+  club_speed: number | null
+  ball_speed: number | null
+  launch_angle: number | null
+  side_angle: number | null
+  ball_flight: string | null
+  carry: number | null
+  roll: number | null
+  total_distance: number | null
   notes: string | null
 }
 
-export interface SessionWithEntries extends Session {
-  club_entries: ClubEntry[]
+export interface SessionWithShots extends Session {
+  shots: Shot[]
 }
 
 export type AiReportType = 'single' | 'trend'
@@ -170,9 +184,15 @@ export interface AiReport {
   created_at: string
 }
 
-// 新建时用的草稿类型（未落库）
-export type ClubEntryDraft = Omit<ClubEntry, 'id' | 'session_id' | 'user_id'>
+// 新建时用（未落库）
+export type ShotDraft = Omit<Shot, 'id' | 'session_id' | 'user_id'>
 export type SessionDraft = Omit<
   Session,
   'id' | 'user_id' | 'created_at' | 'total_balls'
 >
+
+// Smash Factor = 球速 / 杆速
+export function smashFactor(ballSpeed: number | null, clubSpeed: number | null): number | null {
+  if (ballSpeed == null || clubSpeed == null || clubSpeed === 0) return null
+  return +(ballSpeed / clubSpeed).toFixed(2)
+}

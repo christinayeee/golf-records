@@ -10,7 +10,7 @@ import { useAiReports, useSessions } from '@/lib/queries'
 import { analyzeTrend, AiError } from '@/lib/anthropic'
 import { saveAiReport } from '@/lib/db'
 import { hasApiKey, loadAiSettings } from '@/lib/settings'
-import type { SessionWithEntries } from '@/lib/domain'
+import type { SessionWithShots } from '@/lib/domain'
 
 const ANALYZE_COUNT = 10
 
@@ -22,7 +22,7 @@ export function CoachPage() {
   const keyReady = hasApiKey()
 
   const analyze = useMutation({
-    mutationFn: async (list: SessionWithEntries[]) => {
+    mutationFn: async (list: SessionWithShots[]) => {
       const text = await analyzeTrend(list)
       await saveAiReport({
         type: 'trend',

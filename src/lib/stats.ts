@@ -1,4 +1,4 @@
-// 统计与趋势计算：打卡 streak、按号杆聚合、时间序列
+// 统计与趋势：打卡 streak、逐杆聚合、号杆趋势、号杆间距(gapping)
 import {
   differenceInCalendarDays,
   format,
@@ -6,29 +6,40 @@ import {
   parseISO,
   startOfDay,
 } from 'date-fns'
-import { clubOrderIndex, type SessionWithEntries } from './domain'
+import { compareClub, smashFactor, type SessionWithShots, type Shot } from './domain'
 
-// 把练习按「自然日」去重，返回排序后的日期字符串集合
-export function practiceDays(sessions: SessionWithEntries[]): Set<string> {
+// ---- 数值小工具 ----
+function mean(xs: number[]): number | null {
+  if (!xs.length) return null
+  return xs.reduce((a, b) => a + b, 0) / xs.length
+}
+function std(xs: number[]): number | null {
+  if (xs.length < 2) return null
+  const m = mean(xs)!
+  const v = xs.reduce((a, b) => a + (b - m) ** 2, 0) / (xs.length - 1)
+  return Math.sqrt(v)
+}
+function nums(shots: Shot[], key: keyof Shot): number[] {
+  return shots.map((s) => s[key]).filter((v): v is number => typeof v === 'number')
+}
+
+// ---- 打卡 ----
+export function practiceDays(sessions: SessionWithShots[]): Set<string> {
   const set = new Set<string>()
-  for (const s of sessions) {
-    set.add(format(startOfDay(parseISO(s.played_at)), 'yyyy-MM-dd'))
-  }
+  for (const s of sessions) set.add(format(startOfDay(parseISO(s.played_at)), 'yyyy-MM-dd'))
   return set
 }
 
-// 当前连续打卡天数（今天或昨天有练即视为「进行中」）
-export function currentStreak(sessions: SessionWithEntries[]): number {
+export function currentStreak(sessions: SessionWithShots[]): number {
   const days = practiceDays(sessions)
   if (days.size === 0) return 0
   const today = startOfDay(new Date())
-  // 若今天没练但昨天练了，仍算 streak 未断
   let cursor = today
   if (!days.has(format(today, 'yyyy-MM-dd'))) {
-    const yesterday = new Date(today)
-    yesterday.setDate(yesterday.getDate() - 1)
-    if (!days.has(format(yesterday, 'yyyy-MM-dd'))) return 0
-    cursor = yesterday
+    const y = new Date(today)
+    y.setDate(y.getDate() - 1)
+    if (!days.has(format(y, 'yyyy-MM-dd'))) return 0
+    cursor = y
   }
   let streak = 0
   while (days.has(format(cursor, 'yyyy-MM-dd'))) {
@@ -41,132 +52,159 @@ export function currentStreak(sessions: SessionWithEntries[]): number {
 
 export interface Totals {
   sessions: number
-  balls: number
+  shots: number
   days: number
   totalMinutes: number
 }
-
-export function totals(sessions: SessionWithEntries[]): Totals {
+export function totals(sessions: SessionWithShots[]): Totals {
   return {
     sessions: sessions.length,
-    balls: sessions.reduce((a, s) => a + (s.total_balls ?? 0), 0),
+    shots: sessions.reduce((a, s) => a + s.shots.length, 0),
     days: practiceDays(sessions).size,
     totalMinutes: sessions.reduce((a, s) => a + (s.duration_min ?? 0), 0),
   }
 }
 
-// 每号杆聚合：平均 carry、平均击球质量、球数、出现次数
+// ---- 逐杆聚合（按号杆）----
 export interface ClubAgg {
   club: string
+  count: number
   avgCarry: number | null
-  avgContact: number | null
-  balls: number
-  entries: number
+  bestCarry: number | null
+  avgTotal: number | null
+  avgBallSpeed: number | null
+  avgClubSpeed: number | null
+  smash: number | null
+  carryStd: number | null // 稳定性：越小越稳
+  avgSide: number | null // 方向偏移：负偏左、正偏右
 }
 
-export function aggregateByClub(sessions: SessionWithEntries[]): ClubAgg[] {
-  const map = new Map<
-    string,
-    { carrySum: number; carryN: number; contactSum: number; contactN: number; balls: number; entries: number }
-  >()
-  for (const s of sessions) {
-    for (const e of s.club_entries) {
-      const cur =
-        map.get(e.club) ??
-        { carrySum: 0, carryN: 0, contactSum: 0, contactN: 0, balls: 0, entries: 0 }
-      if (e.avg_carry != null) {
-        cur.carrySum += e.avg_carry
-        cur.carryN += 1
-      }
-      if (e.contact_quality != null) {
-        cur.contactSum += e.contact_quality
-        cur.contactN += 1
-      }
-      cur.balls += e.ball_count ?? 0
-      cur.entries += 1
-      map.set(e.club, cur)
-    }
+function aggShots(club: string, shots: Shot[]): ClubAgg {
+  const carries = nums(shots, 'carry')
+  const totalsArr = nums(shots, 'total_distance')
+  const ball = nums(shots, 'ball_speed')
+  const clubSp = nums(shots, 'club_speed')
+  const avgBall = mean(ball)
+  const avgClub = mean(clubSp)
+  return {
+    club,
+    count: shots.length,
+    avgCarry: carries.length ? Math.round(mean(carries)!) : null,
+    bestCarry: carries.length ? Math.round(Math.max(...carries)) : null,
+    avgTotal: totalsArr.length ? Math.round(mean(totalsArr)!) : null,
+    avgBallSpeed: avgBall != null ? +avgBall.toFixed(1) : null,
+    avgClubSpeed: avgClub != null ? +avgClub.toFixed(1) : null,
+    smash: smashFactor(avgBall, avgClub),
+    carryStd: carries.length >= 2 ? +std(carries)!.toFixed(1) : null,
+    avgSide: mean(nums(shots, 'side_angle')) != null ? +mean(nums(shots, 'side_angle'))!.toFixed(1) : null,
   }
-  return [...map.entries()]
-    .map(([club, v]) => ({
-      club,
-      avgCarry: v.carryN ? Math.round(v.carrySum / v.carryN) : null,
-      avgContact: v.contactN ? +(v.contactSum / v.contactN).toFixed(1) : null,
-      balls: v.balls,
-      entries: v.entries,
-    }))
-    .sort((a, b) => clubOrderIndex(a.club) - clubOrderIndex(b.club))
 }
 
-// 某号杆随时间的 carry / 击球质量序列（用于趋势图）
+export function aggregateByClub(sessions: SessionWithShots[]): ClubAgg[] {
+  const byClub = new Map<string, Shot[]>()
+  for (const s of sessions)
+    for (const shot of s.shots) {
+      const arr = byClub.get(shot.club) ?? []
+      arr.push(shot)
+      byClub.set(shot.club, arr)
+    }
+  return [...byClub.entries()]
+    .map(([club, shots]) => aggShots(club, shots))
+    .sort((a, b) => compareClub(a.club, b.club))
+}
+
+// 单支杆在一次练习内的聚合（用于详情页分组）
+export function aggregateSessionByClub(session: SessionWithShots): ClubAgg[] {
+  const byClub = new Map<string, Shot[]>()
+  for (const shot of session.shots) {
+    const arr = byClub.get(shot.club) ?? []
+    arr.push(shot)
+    byClub.set(shot.club, arr)
+  }
+  return [...byClub.entries()]
+    .map(([club, shots]) => aggShots(club, shots))
+    .sort((a, b) => compareClub(a.club, b.club))
+}
+
+// ---- 号杆趋势（按场次）----
 export interface TrendPoint {
-  date: string // yyyy-MM-dd
-  label: string // M/d
+  date: string
+  label: string
   carry: number | null
-  contact: number | null
+  total: number | null
+  smash: number | null
 }
-
-export function clubTrend(
-  sessions: SessionWithEntries[],
-  club: string,
-): TrendPoint[] {
-  const points: TrendPoint[] = []
+export function clubTrend(sessions: SessionWithShots[], club: string): TrendPoint[] {
   const ordered = [...sessions].sort(
     (a, b) => +parseISO(a.played_at) - +parseISO(b.played_at),
   )
+  const out: TrendPoint[] = []
   for (const s of ordered) {
-    const es = s.club_entries.filter((e) => e.club === club)
-    if (!es.length) continue
-    const carryVals = es.map((e) => e.avg_carry).filter((v): v is number => v != null)
-    const contactVals = es
-      .map((e) => e.contact_quality)
-      .filter((v): v is number => v != null)
-    points.push({
+    const shots = s.shots.filter((e) => e.club === club)
+    if (!shots.length) continue
+    const a = aggShots(club, shots)
+    out.push({
       date: format(parseISO(s.played_at), 'yyyy-MM-dd'),
       label: format(parseISO(s.played_at), 'M/d'),
-      carry: carryVals.length
-        ? Math.round(carryVals.reduce((a, b) => a + b, 0) / carryVals.length)
-        : null,
-      contact: contactVals.length
-        ? +(contactVals.reduce((a, b) => a + b, 0) / contactVals.length).toFixed(1)
-        : null,
+      carry: a.avgCarry,
+      total: a.avgTotal,
+      smash: a.smash,
     })
   }
-  return points
+  return out
 }
 
-// 哪些号杆有过记录（用于趋势页筛选下拉）
-export function usedClubs(sessions: SessionWithEntries[]): string[] {
+export function usedClubs(sessions: SessionWithShots[]): string[] {
   const set = new Set<string>()
-  for (const s of sessions) for (const e of s.club_entries) set.add(e.club)
-  return [...set].sort((a, b) => clubOrderIndex(a) - clubOrderIndex(b))
+  for (const s of sessions) for (const e of s.shots) set.add(e.club)
+  return [...set].sort(compareClub)
 }
 
-// 最近若干天的练球球数（柱状）
+// 号杆间距：相邻两支杆的平均 Carry 差（基于全部数据）
+export interface Gap {
+  from: string
+  to: string
+  fromCarry: number
+  toCarry: number
+  gap: number
+}
+export function clubGapping(sessions: SessionWithShots[]): Gap[] {
+  const aggs = aggregateByClub(sessions)
+    .filter((a) => a.avgCarry != null)
+    .sort((a, b) => b.avgCarry! - a.avgCarry!) // 由远到近
+  const gaps: Gap[] = []
+  for (let i = 0; i < aggs.length - 1; i++) {
+    gaps.push({
+      from: aggs[i].club,
+      to: aggs[i + 1].club,
+      fromCarry: aggs[i].avgCarry!,
+      toCarry: aggs[i + 1].avgCarry!,
+      gap: aggs[i].avgCarry! - aggs[i + 1].avgCarry!,
+    })
+  }
+  return gaps
+}
+
+// 最近若干天的杆量（柱状）
 export interface DayVolume {
   date: string
   label: string
-  balls: number
+  shots: number
 }
-
-export function recentVolume(
-  sessions: SessionWithEntries[],
-  days = 14,
-): DayVolume[] {
+export function recentVolume(sessions: SessionWithShots[], days = 14): DayVolume[] {
   const today = startOfDay(new Date())
   const out: DayVolume[] = []
   for (let i = days - 1; i >= 0; i--) {
     const d = new Date(today)
     d.setDate(d.getDate() - i)
-    const balls = sessions
+    const shots = sessions
       .filter((s) => isSameDay(parseISO(s.played_at), d))
-      .reduce((a, s) => a + (s.total_balls ?? 0), 0)
-    out.push({ date: format(d, 'yyyy-MM-dd'), label: format(d, 'M/d'), balls })
+      .reduce((a, s) => a + s.shots.length, 0)
+    out.push({ date: format(d, 'yyyy-MM-dd'), label: format(d, 'M/d'), shots })
   }
   return out
 }
 
-// 距今天数（用于「x 天前」文案）
 export function daysAgo(iso: string): number {
   return differenceInCalendarDays(new Date(), parseISO(iso))
 }

@@ -1,20 +1,14 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, ClipboardPaste, Pencil } from 'lucide-react'
 import { ChipGroup } from '@/components/ui'
 import { Celebrate } from '@/components/Celebrate'
-import { ClubEntrySheet } from './ClubEntrySheet'
+import { ImportPaste } from './ImportPaste'
+import { ManualShotGrid } from './ManualShotGrid'
 import { createSession } from '@/lib/db'
-import {
-  BALL_FLIGHT_MAP,
-  MOODS,
-  WEATHERS,
-  clubLabel,
-  type ClubEntryDraft,
-  type ClubValue,
-} from '@/lib/domain'
+import { compareClub, clubLabel, MOODS, WEATHERS, type ShotDraft } from '@/lib/domain'
 
 function localNow(): string {
   const d = new Date()
@@ -22,7 +16,7 @@ function localNow(): string {
   return d.toISOString().slice(0, 16)
 }
 
-const STEP_TITLES = ['今天的练习', '逐杆记录', '收个尾']
+const STEP_TITLES = ['今天的练习', '导入数据', '收个尾']
 
 export function RecordPage() {
   const navigate = useNavigate()
@@ -31,16 +25,15 @@ export function RecordPage() {
   const [step, setStep] = useState(1)
   const [playedAt, setPlayedAt] = useState(localNow())
   const [location, setLocation] = useState('')
-  const [duration, setDuration] = useState<string>('')
+  const [duration, setDuration] = useState('')
   const [mood, setMood] = useState<string | null>('good')
   const [weather, setWeather] = useState<string | null>(null)
   const [focus, setFocus] = useState('')
   const [highlight, setHighlight] = useState('')
   const [improve, setImprove] = useState('')
 
-  const [entries, setEntries] = useState<ClubEntryDraft[]>([])
-  const [sheetOpen, setSheetOpen] = useState(false)
-  const [editingIndex, setEditingIndex] = useState<number | null>(null)
+  const [shots, setShots] = useState<ShotDraft[]>([])
+  const [mode, setMode] = useState<'paste' | 'manual'>('paste')
   const [celebrate, setCelebrate] = useState(false)
 
   const mutation = useMutation({
@@ -56,7 +49,7 @@ export function RecordPage() {
           improve: improve.trim() || null,
           weather,
         },
-        entries,
+        shots,
       ),
     onSuccess: (session) => {
       qc.invalidateQueries({ queryKey: ['sessions'] })
@@ -65,31 +58,18 @@ export function RecordPage() {
     },
   })
 
-  const totalBalls = entries.reduce((a, e) => a + (e.ball_count ?? 0), 0)
+  const grouped = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const s of shots) map.set(s.club, (map.get(s.club) ?? 0) + 1)
+    return [...map.entries()].sort((a, b) => compareClub(a[0], b[0]))
+  }, [shots])
 
-  function openAdd() {
-    setEditingIndex(null)
-    setSheetOpen(true)
-  }
-  function openEdit(i: number) {
-    setEditingIndex(i)
-    setSheetOpen(true)
-  }
-  function saveEntry(entry: ClubEntryDraft) {
-    setEntries((list) => {
-      if (editingIndex == null) return [...list, entry]
-      const copy = [...list]
-      copy[editingIndex] = entry
-      return copy
-    })
-  }
-  function removeEntry(i: number) {
-    setEntries((list) => list.filter((_, idx) => idx !== i))
+  function append(newShots: ShotDraft[]) {
+    setShots((cur) => [...cur, ...newShots])
   }
 
   return (
     <div className="min-h-dvh">
-      {/* 顶部：返回 + 步骤进度 */}
       <div className="sticky top-0 z-30 -mx-4 bg-cream/90 px-4 pb-2 pt-2 backdrop-blur">
         <div className="flex items-center gap-3">
           <button
@@ -109,9 +89,7 @@ export function RecordPage() {
                 />
               ))}
             </div>
-            <p className="mt-1 text-sm font-bold text-ink">
-              {STEP_TITLES[step - 1]}
-            </p>
+            <p className="mt-1 text-sm font-bold text-ink">{STEP_TITLES[step - 1]}</p>
           </div>
         </div>
       </div>
@@ -159,11 +137,7 @@ export function RecordPage() {
               <div>
                 <label className="field-label">今天的心情</label>
                 <ChipGroup
-                  options={MOODS.map((m) => ({
-                    value: m.value,
-                    label: m.label,
-                    emoji: m.emoji,
-                  }))}
+                  options={MOODS.map((m) => ({ value: m.value, label: m.label, emoji: m.emoji }))}
                   value={mood}
                   onChange={setMood}
                 />
@@ -177,9 +151,7 @@ export function RecordPage() {
                       type="button"
                       onClick={() => setWeather(weather === w ? null : w)}
                       className={`grid h-11 w-11 place-items-center rounded-2xl border-2 text-xl active:scale-90 ${
-                        weather === w
-                          ? 'border-coral bg-coral-soft/40'
-                          : 'border-peach bg-white'
+                        weather === w ? 'border-coral bg-coral-soft/40' : 'border-peach bg-white'
                       }`}
                     >
                       {w}
@@ -201,70 +173,57 @@ export function RecordPage() {
 
           {step === 2 && (
             <>
-              {entries.length === 0 ? (
-                <div className="card flex flex-col items-center gap-2 py-8 text-center">
-                  <div className="text-4xl">🏌️</div>
-                  <p className="font-bold text-ink">还没有记录球杆</p>
-                  <p className="text-sm text-ink-soft">
-                    点下面的按钮，一支一支把今天练的杆记下来
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {entries.map((e, i) => (
-                    <motion.div
-                      key={i}
-                      layout
-                      initial={{ opacity: 0, scale: 0.95 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      className="card flex items-center gap-3 p-3"
+              {/* 已加入的杆 */}
+              {shots.length > 0 && (
+                <div className="card p-3">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-sm font-bold text-ink">
+                      已加入 {shots.length} 杆
+                    </span>
+                    <button
+                      onClick={() => setShots([])}
+                      className="text-xs font-semibold text-coral-deep"
                     >
-                      <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-sage-soft/50 text-lg font-bold text-sage-deep">
-                        {clubLabel(e.club).replace(/\s/g, '')}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap gap-x-2 text-sm text-ink">
-                          {e.ball_count != null && <span>{e.ball_count} 球</span>}
-                          {e.avg_carry != null && <span>· {e.avg_carry}m</span>}
-                          {e.contact_quality != null && (
-                            <span>· {'⭐'.repeat(e.contact_quality)}</span>
-                          )}
-                        </div>
-                        {e.ball_flight && (
-                          <div className="text-xs text-ink-soft">
-                            {BALL_FLIGHT_MAP[e.ball_flight]?.emoji}{' '}
-                            {BALL_FLIGHT_MAP[e.ball_flight]?.label}
-                          </div>
-                        )}
-                      </div>
-                      <button
-                        onClick={() => openEdit(i)}
-                        className="grid h-9 w-9 place-items-center rounded-pill bg-peach/60 active:scale-90"
+                      清空
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {grouped.map(([club, n]) => (
+                      <span
+                        key={club}
+                        className="rounded-pill bg-sage-soft/50 px-2.5 py-1 text-xs font-semibold text-sage-deep"
                       >
-                        <Pencil size={16} className="text-ink-soft" />
-                      </button>
-                      <button
-                        onClick={() => removeEntry(i)}
-                        className="grid h-9 w-9 place-items-center rounded-pill bg-peach/60 active:scale-90"
-                      >
-                        <Trash2 size={16} className="text-coral-deep" />
-                      </button>
-                    </motion.div>
-                  ))}
+                        {clubLabel(club)} ×{n}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               )}
 
-              <button
-                onClick={openAdd}
-                className="flex w-full items-center justify-center gap-2 rounded-blob border-2 border-dashed border-coral-soft bg-white/60 py-4 font-bold text-coral-deep active:scale-95"
-              >
-                <Plus size={20} /> 添加一支球杆
-              </button>
+              {/* 模式切换 */}
+              <div className="flex gap-2 rounded-pill bg-peach/50 p-1">
+                <button
+                  onClick={() => setMode('paste')}
+                  className={`flex flex-1 items-center justify-center gap-1.5 rounded-pill py-2 text-sm font-bold transition-colors ${
+                    mode === 'paste' ? 'bg-white text-coral-deep shadow-soft' : 'text-ink-soft'
+                  }`}
+                >
+                  <ClipboardPaste size={16} /> 粘贴导入
+                </button>
+                <button
+                  onClick={() => setMode('manual')}
+                  className={`flex flex-1 items-center justify-center gap-1.5 rounded-pill py-2 text-sm font-bold transition-colors ${
+                    mode === 'manual' ? 'bg-white text-coral-deep shadow-soft' : 'text-ink-soft'
+                  }`}
+                >
+                  <Pencil size={16} /> 手动
+                </button>
+              </div>
 
-              {entries.length > 0 && (
-                <p className="text-center text-sm text-ink-soft">
-                  已记录 {entries.length} 支杆 · 共 {totalBalls} 球 👏
-                </p>
+              {mode === 'paste' ? (
+                <ImportPaste onImport={append} />
+              ) : (
+                <ManualShotGrid onAdd={append} />
               )}
             </>
           )}
@@ -274,8 +233,7 @@ export function RecordPage() {
               <div className="card flex items-center gap-3 p-4">
                 <div className="text-3xl">✨</div>
                 <div className="text-sm text-ink">
-                  今天练了 <b>{entries.length}</b> 支杆、
-                  <b>{totalBalls}</b> 球，
+                  今天记录了 <b>{shots.length}</b> 杆、涉及 <b>{grouped.length}</b> 支球杆，
                   {duration && (
                     <>
                       用时 <b>{duration}</b> 分钟，
@@ -315,17 +273,14 @@ export function RecordPage() {
         </motion.div>
       </AnimatePresence>
 
-      {/* 底部操作栏 */}
       <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md bg-cream/90 px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-2 backdrop-blur">
         {step < 3 ? (
           <button
             onClick={() => setStep(step + 1)}
-            className="btn-primary w-full"
-            disabled={step === 2 && entries.length === 0}
+            className="btn-primary w-full disabled:opacity-50"
+            disabled={step === 2 && shots.length === 0}
           >
-            {step === 2 && entries.length === 0
-              ? '先加一支球杆吧'
-              : '下一步'}
+            {step === 2 && shots.length === 0 ? '先导入或添加几杆吧' : '下一步'}
           </button>
         ) : (
           <button
@@ -337,14 +292,6 @@ export function RecordPage() {
           </button>
         )}
       </div>
-
-      <ClubEntrySheet
-        open={sheetOpen}
-        initial={editingIndex != null ? entries[editingIndex] : null}
-        usedClubs={entries.map((e) => e.club as ClubValue)}
-        onClose={() => setSheetOpen(false)}
-        onSave={saveEntry}
-      />
 
       <Celebrate show={celebrate} />
     </div>
