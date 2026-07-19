@@ -1,21 +1,7 @@
--- Birdie Book 数据库初始化
--- 在 Supabase 控制台 → SQL Editor 里整段粘贴运行即可。
--- 所有表启用 RLS，用户只能读写自己的数据。
+-- Birdie Book 数据库初始化（精简版，粘贴更稳，无 $$ 代码块）
+-- Supabase 控制台 → SQL Editor 里整段粘贴运行即可。
+-- 三张表都开启 RLS，用户只能读写自己的数据。
 -- 数据以「逐杆(shot)」为粒度，对应测距仪/弹道仪输出。距离单位：码(yd)，速度：mph，角度：度。
-
--- ---------- 枚举 ----------
-do $$ begin
-  create type ai_report_type as enum ('single','trend');
-exception when duplicate_object then null; end $$;
-
--- ---------- profiles ----------
-create table if not exists public.profiles (
-  id uuid primary key references auth.users(id) on delete cascade,
-  display_name text,
-  avatar_emoji text default '🐣',
-  preferences jsonb default '{}'::jsonb,
-  created_at timestamptz not null default now()
-);
 
 -- ---------- sessions（一次练习）----------
 create table if not exists public.sessions (
@@ -61,7 +47,7 @@ create table if not exists public.ai_reports (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   session_id uuid references public.sessions(id) on delete set null,
-  type ai_report_type not null,
+  type text not null check (type in ('single','trend')),
   content text not null,
   model text,
   created_at timestamptz not null default now()
@@ -69,30 +55,10 @@ create table if not exists public.ai_reports (
 create index if not exists ai_reports_user_idx
   on public.ai_reports (user_id, created_at desc);
 
--- ---------- 新用户自动创建 profile ----------
-create or replace function public.handle_new_user()
-returns trigger language plpgsql security definer set search_path = public as $$
-begin
-  insert into public.profiles (id, display_name)
-  values (new.id, coalesce(new.raw_user_meta_data->>'name', split_part(new.email, '@', 1)))
-  on conflict (id) do nothing;
-  return new;
-end; $$;
-
-drop trigger if exists on_auth_user_created on auth.users;
-create trigger on_auth_user_created
-  after insert on auth.users
-  for each row execute function public.handle_new_user();
-
 -- ---------- RLS ----------
-alter table public.profiles enable row level security;
 alter table public.sessions enable row level security;
 alter table public.shots enable row level security;
 alter table public.ai_reports enable row level security;
-
-drop policy if exists "profiles self" on public.profiles;
-create policy "profiles self" on public.profiles
-  for all using (auth.uid() = id) with check (auth.uid() = id);
 
 drop policy if exists "sessions self" on public.sessions;
 create policy "sessions self" on public.sessions

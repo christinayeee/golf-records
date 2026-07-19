@@ -36,7 +36,7 @@
 
 1. 打开 [supabase.com](https://supabase.com) → 新建 project（免费额度足够个人使用）
 2. 进入 **SQL Editor**，把仓库里的 [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) 整段粘贴运行
-   - 这会创建 `sessions` / `shots` / `ai_reports` / `profiles` 四张表，并开启 RLS（每个人只能读写自己的数据）
+   - 这会创建 `sessions` / `shots` / `ai_reports` 三张表，并开启 RLS（每个人只能读写自己的数据）
 3. 到 **Project Settings → API**，拿到 `Project URL` 和 `anon public` key
 
 ### 2. 配置环境变量
