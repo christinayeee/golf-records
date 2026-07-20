@@ -1,45 +1,76 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { motion } from 'framer-motion'
-import { AlertTriangle, Trash2, Wand2 } from 'lucide-react'
+import { AlertTriangle, ImagePlus, Sparkles, Trash2, Wand2 } from 'lucide-react'
 import { parseShots, type ParseGroup } from '@/lib/parseShots'
+import { parseShotsWithAI, AiError } from '@/lib/ai'
+import { imageToText } from '@/lib/ocr'
+import { useAiHealth } from '@/lib/queries'
 import { CLUBS, clubLabel, smashFactor, type ShotDraft } from '@/lib/domain'
-
-const SAMPLE = `7号铁|1|37.8|54.4|33.9|1.5|STRAIGHT|102.1|12.4|10.9%|114.6
-7号铁|2|40.5|58.3|33.3|-2.7|STRAIGHT|107.4|10.8|9.1%|118.2`
 
 function groupStats(g: ParseGroup) {
   const carries = g.shots.map((s) => s.carry).filter((v): v is number => v != null)
   const balls = g.shots.map((s) => s.ball_speed).filter((v): v is number => v != null)
   const clubs = g.shots.map((s) => s.club_speed).filter((v): v is number => v != null)
   const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null)
-  const avgBall = avg(balls)
-  const avgClub = avg(clubs)
   return {
     avgCarry: carries.length ? Math.round(avg(carries)!) : null,
-    smash: smashFactor(avgBall, avgClub),
+    smash: smashFactor(avg(balls), avg(clubs)),
   }
 }
 
+type Busy = null | 'ai' | 'ocr'
+
 export function ImportPaste({ onImport }: { onImport: (shots: ShotDraft[]) => void }) {
+  const { data: health } = useAiHealth()
+  const aiReady = health !== false
   const [text, setText] = useState('')
   const [groups, setGroups] = useState<ParseGroup[] | null>(null)
   const [skipped, setSkipped] = useState<string[]>([])
+  const [busy, setBusy] = useState<Busy>(null)
+  const [ocrPct, setOcrPct] = useState(0)
+  const [error, setError] = useState('')
+  const fileRef = useRef<HTMLInputElement>(null)
 
-  function doParse() {
+  function quickParse() {
+    setError('')
     const res = parseShots(text)
     setGroups(res.groups)
     setSkipped(res.skipped)
+  }
+
+  async function aiParse(raw: string) {
+    setError('')
+    setBusy('ai')
+    try {
+      const g = await parseShotsWithAI(raw)
+      setGroups(g)
+      setSkipped([])
+    } catch (e) {
+      setError(e instanceof AiError ? e.message : '识别失败，稍后再试或用「快速解析 / 手动」。')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function onPickImage(file: File) {
+    setError('')
+    setBusy('ocr')
+    setOcrPct(0)
+    try {
+      const ocrText = await imageToText(file, setOcrPct)
+      setText(ocrText)
+      await aiParse(ocrText) // 识别完直接归一
+    } catch {
+      setError('图片文字识别失败，换一张更清晰的截图，或直接粘贴文本。')
+      setBusy(null)
+    }
   }
 
   function setGroupClub(idx: number, club: string) {
     setGroups((gs) => {
       if (!gs) return gs
       const copy = gs.map((g) => ({ ...g, shots: [...g.shots] }))
-      copy[idx] = {
-        ...copy[idx],
-        club,
-        shots: copy[idx].shots.map((s) => ({ ...s, club })),
-      }
+      copy[idx] = { ...copy[idx], club, shots: copy[idx].shots.map((s) => ({ ...s, club })) }
       return copy
     })
   }
@@ -51,9 +82,7 @@ export function ImportPaste({ onImport }: { onImport: (shots: ShotDraft[]) => vo
 
   function confirm() {
     if (!groups) return
-    const shots: ShotDraft[] = groups.flatMap((g) =>
-      g.shots.map(({ rawClub: _raw, ...s }) => s),
-    )
+    const shots: ShotDraft[] = groups.flatMap((g) => g.shots.map(({ rawClub: _r, ...s }) => s))
     onImport(shots)
     setText('')
     setGroups(null)
@@ -63,37 +92,76 @@ export function ImportPaste({ onImport }: { onImport: (shots: ShotDraft[]) => vo
   return (
     <div className="space-y-3">
       <div>
-        <label className="field-label">粘贴弹道仪数据</label>
+        <label className="field-label">粘贴或上传弹道数据（任意格式）</label>
         <textarea
           className="field-input min-h-32 resize-none font-mono text-xs leading-relaxed"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder={`每行一杆，支持 | / Tab / 逗号 / 空格 分隔，会自动按球杆分组。\n例如：\n${SAMPLE}`}
+          placeholder={
+            '把测距仪/模拟器的数据粘进来（列顺序、字段名都不限），点「AI 识别」自动整理成逐杆数据。\n也可以点「图片」上传一张模拟器截图，自动读出数据。'
+          }
         />
-        <p className="mt-1 text-xs text-ink-soft/80">
-          列序：球杆 · 杆号 · 杆速 · 球速 · 起飞角 · Side · 飞行轨迹 · Carry · 滚动 · (占比) · 总距离。
-          「一、7号铁（12杆）」这类标题行会自动忽略。
-        </p>
       </div>
+
+      {!aiReady && (
+        <div className="rounded-2xl bg-butter/40 px-4 py-2.5 text-xs text-ink">
+          「AI 识别 / 图片」需要先在 Vercel 配好 <b>DEEPSEEK_API_KEY</b>；未配置时可用下面的「快速解析」。
+        </div>
+      )}
 
       <div className="flex gap-2">
         <button
-          onClick={doParse}
-          disabled={!text.trim()}
-          className="btn-primary flex flex-1 items-center justify-center gap-2 disabled:opacity-50"
+          onClick={() => aiParse(text)}
+          disabled={!text.trim() || !aiReady || busy != null}
+          className="btn-primary flex flex-1 items-center justify-center gap-1.5 disabled:opacity-50"
         >
-          <Wand2 size={18} /> 解析预览
+          <Sparkles size={17} /> AI 识别
         </button>
-        {!text && (
-          <button className="btn-ghost" onClick={() => setText(SAMPLE)}>
-            填个示例
-          </button>
-        )}
+        <button
+          onClick={() => fileRef.current?.click()}
+          disabled={!aiReady || busy != null}
+          className="btn-ghost flex items-center justify-center gap-1.5 disabled:opacity-50"
+        >
+          <ImagePlus size={17} /> 图片
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            if (f) onPickImage(f)
+            if (fileRef.current) fileRef.current.value = ''
+          }}
+        />
       </div>
+      <button
+        onClick={quickParse}
+        disabled={!text.trim() || busy != null}
+        className="flex w-full items-center justify-center gap-1.5 rounded-pill bg-white py-2 text-sm font-semibold text-ink-soft shadow-soft active:scale-95 disabled:opacity-50"
+      >
+        <Wand2 size={15} /> 快速解析（标准格式 · 离线免费）
+      </button>
 
-      {groups && groups.length === 0 && (
+      {busy && (
+        <div className="flex items-center justify-center gap-3 rounded-2xl bg-sage-soft/30 py-3 text-sm text-ink">
+          <motion.div
+            className="h-5 w-5 rounded-full border-2 border-peach border-t-coral"
+            animate={{ rotate: 360 }}
+            transition={{ duration: 0.9, repeat: Infinity, ease: 'linear' }}
+          />
+          {busy === 'ocr' ? `正在识别图片文字…${ocrPct}%` : '小教练正在整理数据…'}
+        </div>
+      )}
+
+      {error && (
+        <div className="rounded-2xl bg-coral-soft/30 px-4 py-3 text-sm text-coral-deep">{error}</div>
+      )}
+
+      {groups && groups.length === 0 && !busy && (
         <div className="rounded-2xl bg-butter/40 px-4 py-3 text-sm text-ink">
-          没解析出数据，检查一下格式，或用「手动」模式录入 🐣
+          没解析出数据，试试「AI 识别」，或用「手动」模式录入 🐣
         </div>
       )}
 
@@ -116,7 +184,6 @@ export function ImportPaste({ onImport }: { onImport: (shots: ShotDraft[]) => vo
                       onChange={(e) => setGroupClub(i, e.target.value)}
                       className="rounded-pill border-2 border-peach bg-white px-3 py-1.5 text-sm font-bold text-ink focus:border-coral focus:outline-none"
                     >
-                      {/* 若识别到的杆不在标准表里，保留原始项 */}
                       {!CLUBS.some((c) => c.value === g.club) && (
                         <option value={g.club}>{g.rawClub}（自定义）</option>
                       )}
@@ -138,7 +205,6 @@ export function ImportPaste({ onImport }: { onImport: (shots: ShotDraft[]) => vo
                       <Trash2 size={15} className="text-coral-deep" />
                     </button>
                   </div>
-                  {/* 迷你预览：前几杆的 Carry */}
                   <div className="mt-2 flex flex-wrap gap-1">
                     {g.shots.slice(0, 12).map((s, k) => (
                       <span

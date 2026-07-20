@@ -142,6 +142,23 @@ function parseRecord(fields: string[]): ParsedShot | null {
   }
 }
 
+// 把一批 ParsedShot 按（归一化后的）球杆分组，保留首次出现顺序。
+// 供 AI 识别路径复用同一套预览分组结构。
+export function groupParsedShots(shots: ParsedShot[]): ParseGroup[] {
+  const groups: ParseGroup[] = []
+  const byClub = new Map<string, ParseGroup>()
+  for (const shot of shots) {
+    let g = byClub.get(shot.club)
+    if (!g) {
+      g = { club: shot.club, rawClub: shot.rawClub, shots: [] }
+      byClub.set(shot.club, g)
+      groups.push(g)
+    }
+    g.shots.push(shot)
+  }
+  return groups
+}
+
 export function parseShots(text: string): ParseResult {
   const groups: ParseGroup[] = []
   const byClub = new Map<string, ParseGroup>()

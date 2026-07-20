@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ClipboardPaste, Pencil } from 'lucide-react'
+import { ArrowLeft, Pencil, Sparkles } from 'lucide-react'
 import { ChipGroup } from '@/components/ui'
 import { Celebrate } from '@/components/Celebrate'
 import { ImportPaste } from './ImportPaste'
@@ -222,7 +222,7 @@ export function RecordPage() {
                     mode === 'paste' ? 'bg-white text-coral-deep shadow-soft' : 'text-ink-soft'
                   }`}
                 >
-                  <ClipboardPaste size={16} /> 粘贴导入
+                  <Sparkles size={16} /> 智能识别
                 </button>
                 <button
                   onClick={() => setMode('manual')}

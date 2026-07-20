@@ -36,6 +36,7 @@ export default async function handler(req: Request): Promise<Response> {
     system?: string
     user?: string
     maxTokens?: number
+    responseFormat?: 'json' | 'text'
   }
   try {
     payload = await req.json()
@@ -66,6 +67,9 @@ export default async function handler(req: Request): Promise<Response> {
         model,
         max_tokens: payload.maxTokens ?? 1500,
         messages,
+        ...(payload.responseFormat === 'json'
+          ? { response_format: { type: 'json_object' } }
+          : {}),
       }),
     })
   } catch {
