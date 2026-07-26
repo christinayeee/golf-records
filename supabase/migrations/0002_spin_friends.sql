@@ -83,3 +83,9 @@ create policy "shots read self or friend" on public.shots
 drop policy if exists "shots write self" on public.shots;
 create policy "shots write self" on public.shots
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- ========== 回填：把已注册用户补进 profiles（可反复运行）==========
+-- 让老用户的邮箱也能被搜索到加好友；新用户登录时会自动写入。
+insert into public.profiles (id, email)
+select id, email from auth.users
+on conflict (id) do update set email = excluded.email;
