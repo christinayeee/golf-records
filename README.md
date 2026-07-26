@@ -86,8 +86,10 @@ AI 由 [DeepSeek](https://platform.deepseek.com/api_keys) 驱动，经服务器�
 1. 去 [DeepSeek 平台](https://platform.deepseek.com/api_keys) 建一个 API Key（`sk-...`）。
 2. 在**部署平台（Vercel）→ 项目 → Settings → Environment Variables** 添加：
    `DEEPSEEK_API_KEY = sk-...`（**不要**加 `VITE_` 前缀）。
-   - （可选）图片识别：再加 `GEMINI_API_KEY = ...`（[Google AI Studio](https://aistudio.google.com/apikey) 获取，同样不加 `VITE_` 前缀）。
-     配了就用 Gemini 视觉直接读图（最准）；不配则图片走端侧 OCR 回退。
+   - （可选）图片识别视觉模型，二选一（都不加则图片走端侧 OCR 回退）：
+     - `ZHIPU_API_KEY = ...`（[智谱 BigModel](https://open.bigmodel.cn/usercenter/apikeys)，默认用免费的 `glm-4v-flash`）
+     - 或 `GEMINI_API_KEY = ...`（[Google AI Studio](https://aistudio.google.com/apikey)）
+     两者都配时优先用智谱。同样**不要**加 `VITE_` 前缀。
 3. **Redeploy** 一次。之后 App「教练」页即可用；在 **我的 → AI 设置** 可选模型
    （`deepseek-v4-flash` 默认 / `deepseek-v4-pro` / 自定义型号名）。
 
