@@ -23,10 +23,13 @@ const COLS: { key: keyof Shot; label: string; digits?: number }[] = [
   { key: 'club_speed', label: '杆速' },
   { key: 'ball_speed', label: '球速' },
   { key: 'launch_angle', label: '起飞' },
-  { key: 'side_angle', label: 'Side' },
   { key: 'carry', label: 'Carry', digits: 0 },
-  { key: 'roll', label: '滚动', digits: 0 },
   { key: 'total_distance', label: '总距', digits: 0 },
+  { key: 'side_carry', label: '侧偏' },
+  { key: 'side_angle', label: '方向' },
+  { key: 'back_spin', label: '倒旋', digits: 0 },
+  { key: 'side_spin', label: '侧旋', digits: 0 },
+  { key: 'face_angle', label: '杆面' },
 ]
 
 function cell(v: number | null | undefined, digits?: number): string {
@@ -62,7 +65,7 @@ function ClubBlock({ session, club }: { session: SessionWithShots; club: string 
       </div>
       {/* 逐杆表 */}
       <div className="mt-2 overflow-x-auto no-scrollbar">
-        <table className="w-full min-w-[420px] border-collapse text-center text-xs">
+        <table className="w-full min-w-[560px] border-collapse text-center text-xs">
           <thead>
             <tr className="text-ink-soft">
               <th className="py-1 font-semibold">#</th>

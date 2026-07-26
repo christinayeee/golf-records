@@ -19,6 +19,7 @@
 | 📝 | **批量记录（逐杆）** | 面向测距仪/弹道仪数据。两种录入：**粘贴导入**（整段文本一键解析、自动按球杆分组、忽略标题行）和**手动快速表格**。每杆字段：杆速 / 球速 / 起飞角 / Side / 飞行轨迹 / Carry / 滚动 / 总距离，自动算 Smash Factor。完成有彩纸庆祝 🎉 |
 | 📊 | **趋势看板** | 连续打卡 streak、可爱印章打卡日历、近 14 天杆量、各号杆「Carry / 总距」双线趋势、Smash 与稳定性(离散度)、**号杆间距(gapping)**、各号杆一览 |
 | 🤖 | **AI 小教练** | 单次练习「教练点评」＋ 综合「教练级分析」（优势 / 待改进 / 训练计划）。由 **DeepSeek** 驱动，经 Vercel 中转函数 `/api/coach` 调用（Key 只在服务器端） |
+| 👥 | **好友** | 用邮箱搜索即自动加好友（无需验证），双方可互相查看练球记录（只读） |
 | 🐣 | **陪伴与备份** | 小球童吉祥物贯穿全程；数据一键导出 / 导入 JSON 备份 |
 
 整体走**马卡龙柔和风**（奶油底 + 珊瑚粉 + 鼠尾草绿 + 黄油黄），圆润卡片、弹性微动效、下拉庆祝等小巧思。
@@ -35,7 +36,8 @@
 ### 1. 建一个免费 Supabase 项目
 
 1. 打开 [supabase.com](https://supabase.com) → 新建 project（免费额度足够个人使用）
-2. 进入 **SQL Editor**，把仓库里的 [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) 整段粘贴运行
+2. 进入 **SQL Editor**，把仓库里的 [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) 整段粘贴运行；
+   之后再运行 [`supabase/migrations/0002_spin_friends.sql`](supabase/migrations/0002_spin_friends.sql)（新增旋转/杆面字段 + 好友表与权限）
    - 这会创建 `sessions` / `shots` / `ai_reports` 三张表，并开启 RLS（每个人只能读写自己的数据）
 3. 到 **Project Settings → API**，拿到 `Project URL` 和 `anon public` key
 
@@ -65,8 +67,8 @@ npm run dev
 
 - **✨ AI 识别**（推荐）：把测距仪/模拟器的数据**任意格式、任意列序、中英文字段名**粘进来，DeepSeek 自动整理成逐杆数据；
   原文是米/公里会自动换算成码/mph。适合不同设备来源不一致的情况。
-- **📷 上传图片**：直接传一张模拟器**截图/照片**，端侧 OCR（Tesseract.js，浏览器本地、免费）读出文字后再交给 AI 归一。
-  清晰截图效果最好；拍屏/反光时可能有误差，预览里可修正。
+- **📷 上传图片**：传一张模拟器**截图/照片**。若配置了 `GEMINI_API_KEY`（见下），用 **Gemini 视觉**直接读图，最准；
+  否则回退到端侧 OCR（Tesseract.js，浏览器本地、免费），清晰截图效果好、拍屏可能有误差，预览可修正。
 - **⚡ 快速解析**：本地解析（离线、免费、无需 AI），适合标准 `|`/Tab/逗号/空格 分隔的规整数据。期望列序：
   ```
   球杆 | 杆号 | 杆速 | 球速 | 起飞角 | Side | 飞行轨迹 | Carry | 滚动 | (滚动占比) | 总距离
@@ -84,6 +86,8 @@ AI 由 [DeepSeek](https://platform.deepseek.com/api_keys) 驱动，经服务器�
 1. 去 [DeepSeek 平台](https://platform.deepseek.com/api_keys) 建一个 API Key（`sk-...`）。
 2. 在**部署平台（Vercel）→ 项目 → Settings → Environment Variables** 添加：
    `DEEPSEEK_API_KEY = sk-...`（**不要**加 `VITE_` 前缀）。
+   - （可选）图片识别：再加 `GEMINI_API_KEY = ...`（[Google AI Studio](https://aistudio.google.com/apikey) 获取，同样不加 `VITE_` 前缀）。
+     配了就用 Gemini 视觉直接读图（最准）；不配则图片走端侧 OCR 回退。
 3. **Redeploy** 一次。之后 App「教练」页即可用；在 **我的 → AI 设置** 可选模型
    （`deepseek-v4-flash` 默认 / `deepseek-v4-pro` / 自定义型号名）。
 

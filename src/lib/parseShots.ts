@@ -138,6 +138,10 @@ function parseRecord(fields: string[]): ParsedShot | null {
     carry,
     roll,
     total_distance,
+    side_carry: null,
+    back_spin: null,
+    side_spin: null,
+    face_angle: null,
     notes: null,
   }
 }

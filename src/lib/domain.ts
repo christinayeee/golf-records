@@ -174,16 +174,26 @@ export interface Shot {
   club_speed: number | null
   ball_speed: number | null
   launch_angle: number | null
-  side_angle: number | null
+  side_angle: number | null // 方向角/发射方向 Side/Launch Dir（度，负左正右）
   ball_flight: string | null
   carry: number | null
   roll: number | null
   total_distance: number | null
+  side_carry: number | null // 侧向偏差 Side Carry（码，负左正右）
+  back_spin: number | null // 倒旋（rpm）
+  side_spin: number | null // 侧旋（rpm，负左正右）
+  face_angle: number | null // 杆面角（度，负左正右）
   notes: string | null
 }
 
 export interface SessionWithShots extends Session {
   shots: Shot[]
+}
+
+export interface Profile {
+  id: string
+  email: string | null
+  display_name: string | null
 }
 
 export type AiReportType = 'single' | 'trend'

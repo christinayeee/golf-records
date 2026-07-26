@@ -24,6 +24,8 @@ function aggLine(a: ClubAgg): string {
     `Carry离散(标准差) ${fmt(a.carryStd, 'yd')}`,
     `方向偏移均值 ${fmt(a.avgSide, '°')}(负左正右)`,
   ]
+  if (a.avgBackSpin != null) parts.push(`平均倒旋 ${a.avgBackSpin}rpm`)
+  if (a.avgSideSpin != null) parts.push(`平均侧旋 ${a.avgSideSpin}rpm(负左正右)`)
   return '- ' + parts.join('，')
 }
 

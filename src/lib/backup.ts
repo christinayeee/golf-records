@@ -67,6 +67,10 @@ export async function importBackup(file: File): Promise<number> {
       carry: e.carry,
       roll: e.roll,
       total_distance: e.total_distance,
+      side_carry: e.side_carry ?? null,
+      back_spin: e.back_spin ?? null,
+      side_spin: e.side_spin ?? null,
+      face_angle: e.face_angle ?? null,
       notes: e.notes,
     }))
     if (shots.length) {

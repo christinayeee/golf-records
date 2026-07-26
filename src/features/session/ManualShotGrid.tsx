@@ -68,6 +68,10 @@ export function ManualShotGrid({ onAdd }: { onAdd: (shots: ShotDraft[]) => void 
         carry: n(r.carry),
         roll: n(r.roll),
         total_distance: n(r.total_distance),
+        side_carry: null,
+        back_spin: null,
+        side_spin: null,
+        face_angle: null,
         notes: null,
       }))
       // 至少填了 Carry 或 总距 才算有效

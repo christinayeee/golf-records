@@ -3,6 +3,7 @@ import { supabase } from './supabase'
 import type {
   AiReport,
   AiReportType,
+  Profile,
   Session,
   SessionDraft,
   SessionWithShots,
@@ -15,14 +16,104 @@ export async function getCurrentUserId(): Promise<string> {
   return data.user.id
 }
 
-// 拉取所有练习（含逐杆明细），按时间倒序
+// 拉取「我自己」的所有练习（含逐杆明细），按时间倒序。
+// 注意：RLS 现在允许读好友数据，所以这里必须按 user_id 过滤，避免混入好友记录。
 export async function fetchSessions(): Promise<SessionWithShots[]> {
+  const userId = await getCurrentUserId()
+  return fetchSessionsForUser(userId)
+}
+
+// 拉取指定用户（自己或好友）的练习
+export async function fetchSessionsForUser(userId: string): Promise<SessionWithShots[]> {
   const { data, error } = await supabase
     .from('sessions')
     .select('*, shots(*)')
+    .eq('user_id', userId)
     .order('played_at', { ascending: false })
   if (error) throw error
   return (data ?? []) as SessionWithShots[]
+}
+
+// ---- 好友 ----
+
+// 登录后 upsert 自己的 profile（邮箱可被好友搜索到）
+export async function upsertMyProfile(email: string | null): Promise<void> {
+  const { data } = await supabase.auth.getUser()
+  const user = data.user
+  if (!user) return
+  await supabase.from('profiles').upsert(
+    {
+      id: user.id,
+      email: email ?? user.email ?? null,
+      display_name: (user.user_metadata?.name as string) ?? null,
+    },
+    { onConflict: 'id' },
+  )
+}
+
+export async function searchProfileByEmail(email: string): Promise<Profile | null> {
+  const me = await getCurrentUserId()
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, email, display_name')
+    .ilike('email', email.trim())
+    .limit(1)
+    .maybeSingle()
+  if (error) throw error
+  if (!data || data.id === me) return null
+  return data as Profile
+}
+
+export async function addFriend(friendId: string): Promise<void> {
+  const me = await getCurrentUserId()
+  const { error } = await supabase
+    .from('friendships')
+    .upsert({ user_id: me, friend_id: friendId }, { onConflict: 'user_id,friend_id' })
+  if (error) throw error
+}
+
+export async function removeFriend(friendId: string): Promise<void> {
+  const me = await getCurrentUserId()
+  // 任一方向的关系行都删掉
+  const { error } = await supabase
+    .from('friendships')
+    .delete()
+    .or(
+      `and(user_id.eq.${me},friend_id.eq.${friendId}),and(user_id.eq.${friendId},friend_id.eq.${me})`,
+    )
+  if (error) throw error
+}
+
+// 我的好友（任一方向的关系都算），返回对方 profile 列表
+export async function fetchFriends(): Promise<Profile[]> {
+  const me = await getCurrentUserId()
+  const { data, error } = await supabase
+    .from('friendships')
+    .select('user_id, friend_id')
+    .or(`user_id.eq.${me},friend_id.eq.${me}`)
+  if (error) throw error
+  const ids = new Set<string>()
+  for (const row of data ?? []) {
+    const other = row.user_id === me ? row.friend_id : row.user_id
+    if (other !== me) ids.add(other)
+  }
+  if (ids.size === 0) return []
+  const { data: profiles, error: e2 } = await supabase
+    .from('profiles')
+    .select('id, email, display_name')
+    .in('id', [...ids])
+  if (e2) throw e2
+  return (profiles ?? []) as Profile[]
+}
+
+export async function fetchProfile(id: string): Promise<Profile | null> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, email, display_name')
+    .eq('id', id)
+    .maybeSingle()
+  if (error) throw error
+  return (data as Profile) ?? null
 }
 
 export async function fetchSession(id: string): Promise<SessionWithShots | null> {

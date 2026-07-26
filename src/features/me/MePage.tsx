@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, Download, ExternalLink, LogOut, Minus, Plus, Sparkles, Target, Upload } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { CheckCircle2, ChevronRight, Download, ExternalLink, LogOut, Minus, Plus, Sparkles, Target, Upload, Users } from 'lucide-react'
 import { PageHeader } from '@/components/ui'
 import { Mascot } from '@/components/Mascot'
 import { useAuth } from '@/features/auth/useAuth'
@@ -81,6 +82,21 @@ export function MePage() {
           <div className="truncate text-sm text-ink-soft">{email}</div>
         </div>
       </div>
+
+      {/* 好友 */}
+      <Link
+        to="/friends"
+        className="mt-3 flex items-center gap-3 rounded-blob bg-white p-4 shadow-soft active:scale-[0.99] transition-transform"
+      >
+        <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-sky/30">
+          <Users size={22} className="text-ink" />
+        </div>
+        <div className="flex-1">
+          <div className="font-bold text-ink">好友</div>
+          <div className="text-xs text-ink-soft">用邮箱加球友，互相看练球记录</div>
+        </div>
+        <ChevronRight size={18} className="text-ink-soft" />
+      </Link>
 
       {/* 周练习目标 */}
       <h2 className="mb-2 mt-6 flex items-center gap-2 px-1 font-display text-lg font-semibold text-ink">

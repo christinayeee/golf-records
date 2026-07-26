@@ -78,6 +78,8 @@ export interface ClubAgg {
   smash: number | null
   carryStd: number | null // 稳定性：越小越稳
   avgSide: number | null // 方向偏移：负偏左、正偏右
+  avgBackSpin: number | null // 平均倒旋 rpm
+  avgSideSpin: number | null // 平均侧旋 rpm（负左正右）
 }
 
 function aggShots(club: string, shots: Shot[]): ClubAgg {
@@ -98,6 +100,8 @@ function aggShots(club: string, shots: Shot[]): ClubAgg {
     smash: smashFactor(avgBall, avgClub),
     carryStd: carries.length >= 2 ? +std(carries)!.toFixed(1) : null,
     avgSide: mean(nums(shots, 'side_angle')) != null ? +mean(nums(shots, 'side_angle'))!.toFixed(1) : null,
+    avgBackSpin: mean(nums(shots, 'back_spin')) != null ? Math.round(mean(nums(shots, 'back_spin'))!) : null,
+    avgSideSpin: mean(nums(shots, 'side_spin')) != null ? Math.round(mean(nums(shots, 'side_spin'))!) : null,
   }
 }
 

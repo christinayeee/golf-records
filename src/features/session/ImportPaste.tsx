@@ -2,9 +2,9 @@ import { useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { AlertTriangle, ImagePlus, Sparkles, Trash2, Wand2 } from 'lucide-react'
 import { parseShots, type ParseGroup } from '@/lib/parseShots'
-import { parseShotsWithAI, AiError } from '@/lib/ai'
+import { parseShotsWithAI, parseImageWithVision, AiError } from '@/lib/ai'
 import { imageToText } from '@/lib/ocr'
-import { useAiHealth } from '@/lib/queries'
+import { useAiHealth, useVisionHealth } from '@/lib/queries'
 import { CLUBS, clubLabel, smashFactor, type ShotDraft } from '@/lib/domain'
 
 function groupStats(g: ParseGroup) {
@@ -22,7 +22,11 @@ type Busy = null | 'ai' | 'ocr'
 
 export function ImportPaste({ onImport }: { onImport: (shots: ShotDraft[]) => void }) {
   const { data: health } = useAiHealth()
+  const { data: visionHealth } = useVisionHealth()
   const aiReady = health !== false
+  const visionReady = visionHealth === true
+  // 图片：有视觉模型就用视觉，否则用 OCR（OCR 归一还需要 DeepSeek）
+  const imageReady = visionReady || aiReady
   const [text, setText] = useState('')
   const [groups, setGroups] = useState<ParseGroup[] | null>(null)
   const [skipped, setSkipped] = useState<string[]>([])
@@ -54,12 +58,27 @@ export function ImportPaste({ onImport }: { onImport: (shots: ShotDraft[]) => vo
 
   async function onPickImage(file: File) {
     setError('')
+    if (visionReady) {
+      // 视觉模型：直接读图，最准
+      setBusy('ai')
+      try {
+        const g = await parseImageWithVision(file)
+        setGroups(g)
+        setSkipped([])
+      } catch (e) {
+        setError(e instanceof AiError ? e.message : '图片识别失败，换一张更清晰的图试试。')
+      } finally {
+        setBusy(null)
+      }
+      return
+    }
+    // 回退：端侧 OCR → 文本 → AI 归一
     setBusy('ocr')
     setOcrPct(0)
     try {
       const ocrText = await imageToText(file, setOcrPct)
       setText(ocrText)
-      await aiParse(ocrText) // 识别完直接归一
+      await aiParse(ocrText)
     } catch {
       setError('图片文字识别失败，换一张更清晰的截图，或直接粘贴文本。')
       setBusy(null)
@@ -119,10 +138,10 @@ export function ImportPaste({ onImport }: { onImport: (shots: ShotDraft[]) => vo
         </button>
         <button
           onClick={() => fileRef.current?.click()}
-          disabled={!aiReady || busy != null}
+          disabled={!imageReady || busy != null}
           className="btn-ghost flex items-center justify-center gap-1.5 disabled:opacity-50"
         >
-          <ImagePlus size={17} /> 图片
+          <ImagePlus size={17} /> 图片{visionReady ? '' : aiReady ? '(OCR)' : ''}
         </button>
         <input
           ref={fileRef}

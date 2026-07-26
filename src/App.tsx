@@ -20,6 +20,12 @@ const CoachPage = lazy(() =>
 const MePage = lazy(() =>
   import('@/features/me/MePage').then((m) => ({ default: m.MePage })),
 )
+const FriendsPage = lazy(() =>
+  import('@/features/friends/FriendsPage').then((m) => ({ default: m.FriendsPage })),
+)
+const FriendDetailPage = lazy(() =>
+  import('@/features/friends/FriendDetailPage').then((m) => ({ default: m.FriendDetailPage })),
+)
 
 export default function App() {
   const { loading, session } = useAuth()
@@ -46,6 +52,8 @@ export default function App() {
         <Route path="/trends" element={<TrendsPage />} />
         <Route path="/coach" element={<CoachPage />} />
         <Route path="/me" element={<MePage />} />
+        <Route path="/friends" element={<FriendsPage />} />
+        <Route path="/friend/:id" element={<FriendDetailPage />} />
       </Route>
     </Routes>
   )

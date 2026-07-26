@@ -90,8 +90,8 @@ const SYSTEM_COACH =
   '你是一位温柔又专业的高尔夫教练，正在陪伴一位业余爱好者进步。' +
   '用户提供的是练习场「测距仪/弹道仪」逐杆数据的汇总统计：每支杆的平均/最远 Carry、总距离、' +
   '球速与杆速、Smash Factor(球速/杆速，判断击球效率)、Carry 离散(标准差，判断稳定性)、方向偏移 Side(负偏左正偏右)、' +
-  '起飞角、球路分布，以及号杆间距(gapping)。' +
-  '请据此给出专业、具体、可执行的中文分析：解读 Smash 效率、起飞条件、方向离散与稳定性、号杆间距是否合理，' +
+  '起飞角、球路分布、倒旋(back spin,影响停球)、侧旋(side spin,影响左右曲)、杆面角，以及号杆间距(gapping)。' +
+  '请据此给出专业、具体、可执行的中文分析：解读 Smash 效率、起飞与倒旋、侧旋/杆面导致的方向离散与稳定性、号杆间距是否合理，' +
   '并多给能下次就练的小练习(drill)。语气温暖鼓励，适当使用 emoji，但不要空话套话、不要过度。'
 
 // 单次练习点评
@@ -127,26 +127,43 @@ export async function analyzeTrend(
 // ============ 录入智能识别：任意格式文本 → 结构化逐杆 ============
 
 const PARSE_SYSTEM =
-  '你是一个高尔夫弹道数据抽取器。用户会给你从各种测距仪/模拟器/截图复制或 OCR 出来的杂乱文本，' +
-  '可能列顺序不同、字段名不同（中英文都有）、有缺失、夹带表头/小标题/合计行。' +
-  '请只抽取「每一杆」的数据，严格输出 JSON。'
+  '你是一个高尔夫弹道数据抽取器。用户的数据来自各种测距仪/模拟器（Garmin、GSPro、Trackman、各类国产模拟器等），' +
+  '列顺序、字段命名（中英文）、单位、维度都可能不同，还可能夹带表头/小标题/合计行，或来自 OCR 有噪声。' +
+  '请稳定地抽取「每一杆」的数据，严格输出 JSON。'
+
+// 抽取规则（文本与图片识别共用），已内化常见格式的字段词典与 L/R 合并规则
+const EXTRACT_RULES = [
+  '输出 JSON 对象：{"shots":[{ ...每一杆... }]}。每杆字段全部可选，缺失就省略或 null：',
+  'club(球杆名,保留原文), shot_no(杆号), club_speed(杆头速度 mph), ball_speed(球速 mph),',
+  'launch_angle(发射/起飞角 度), side_angle(方向角/发射方向 度,负左正右), ball_flight(飞行轨迹 STRAIGHT/DRAW/FADE/HOOK/SLICE/PULL/PUSH),',
+  'carry(飞行距离/Carry 码), roll(滚动 码), total_distance(总距离 码),',
+  'side_carry(侧向偏差/Side Carry 码,负左正右), back_spin(倒旋 rpm), side_spin(侧旋 rpm,负左正右), face_angle(杆面角 度,负左正右)。',
+  '',
+  '字段词典（常见列名 → 目标字段，大小写/中英文都要认）：',
+  '- 球杆: 球杆类型/杆组分类/球杆/Club（如「铁7」「7 Iron」→7号铁；「一号木」「Driver」→一号木）',
+  '- 飞行距离→carry: 飞行距离/携带/Carry/Carry(yards)',
+  '- 总距离→total_distance: 总距离/Total/Total(yards)',
+  '- 发射角→launch_angle: 发射角度/起飞角/Launch/Launch Angle',
+  '- 球速→ball_speed: 球速度/球速/Ball Speed；杆头速度→club_speed: 杆头速度/杆速/Club Speed',
+  '- 方向角/发射方向→side_angle: 方向角/发射方向/Launch Dir/Launch Direction',
+  '- 侧向偏差→side_carry: 偏差/落点偏差/Side Carry；倒旋→back_spin: 倒旋/后旋/Back Spin/Spin',
+  '- 侧旋→side_spin: 侧旋/Side Spin；杆面角→face_angle: 杆面角/杆面朝向/Face/Face Angle',
+  '- 忽略这些：剩余距离/Remaining、杆号本身可放 shot_no。',
+  '',
+  '重要·左右合并：有些工具把一个量拆成左右两列（如 L偏差/R偏差、L方向角/R方向角、L侧旋/R侧旋、L杆面角/R杆面角），',
+  '或用前缀写成「R28.7」「L6.0」。请合并成一个带符号的数：左=负，右=正（例：R28.7→+28.7，L6.0→-6.0；两列里哪列有值用哪个）。',
+  '',
+  '单位：距离统一码(yd)，原文是米则 ×1.09361；速度统一 mph，原文 km/h 则 ×0.621371。数字只保留数值，去掉单位/百分号。',
+  '忽略表头、分组小标题（如「一、7号铁（12杆）」）、合计/平均行。只输出 JSON，不要解释。',
+  '',
+  '示例（CSV，带 L/R 拆列）：',
+  '表头: 杆组分类,杆数编号,总距离(yd),飞行距离(yd),发射角度(°),球速度(mph),L偏差,R偏差,L方向角,R方向角,L侧旋,R侧旋,倒旋,L杆面角,R杆面角,杆头速度',
+  '行:  铁7,1,116.3,99.8,16.5,85.0,,R28.7,,R8.2,,R1500.4,3642.6,,R15.5,66.0',
+  '→ {"club":"铁7","shot_no":1,"total_distance":116.3,"carry":99.8,"launch_angle":16.5,"ball_speed":85.0,"side_carry":28.7,"side_angle":8.2,"side_spin":1500.4,"back_spin":3642.6,"face_angle":15.5,"club_speed":66.0}',
+].join('\n')
 
 function buildParsePrompt(rawText: string): string {
-  return [
-    '从下面文本中抽取每一杆的高尔夫数据，输出 JSON 对象，形如：',
-    '{"shots":[{"club":"7号铁","club_speed":37.8,"ball_speed":54.4,"launch_angle":33.9,"side_angle":1.5,"ball_flight":"STRAIGHT","carry":102.1,"roll":12.4,"total_distance":114.6}]}',
-    '要求：',
-    '- 每一杆一个对象；字段全部可选，缺失就省略或设为 null。',
-    '- 字段含义：club=球杆名(保留原文)，club_speed=杆速(mph)，ball_speed=球速(mph)，launch_angle=起飞角(度)，' +
-      'side_angle=方向偏移Side(度，负=左 正=右)，ball_flight=飞行轨迹(STRAIGHT/DRAW/FADE/HOOK/SLICE/PULL/PUSH)，' +
-      'carry=Carry(码)，roll=滚动(码)，total_distance=总距离(码)。',
-    '- 距离统一为码(yd)：原文若是米，×1.09361 换算；速度若是 km/h，×0.621371 换成 mph。',
-    '- 忽略表头、分组小标题（如「一、7号铁（12杆）」）、合计/平均行。',
-    '- 数字只保留数值，不要带单位或百分号。只输出 JSON，不要额外解释。',
-    '',
-    '文本：',
-    rawText,
-  ].join('\n')
+  return `${EXTRACT_RULES}\n\n下面是文本，请抽取：\n${rawText}`
 }
 
 function lenientJsonParse(text: string): unknown {
@@ -196,8 +213,74 @@ function mapRawShot(r: RawShot): ParsedShot {
     carry: toNum(r.carry),
     roll: toNum(r.roll),
     total_distance: toNum(r.total_distance ?? r.total),
+    side_carry: toNum(r.side_carry ?? r.sideCarry),
+    back_spin: toNum(r.back_spin ?? r.backSpin ?? r.spin),
+    side_spin: toNum(r.side_spin ?? r.sideSpin),
+    face_angle: toNum(r.face_angle ?? r.faceAngle),
     notes: null,
   }
+}
+
+function shotsFromRaw(parsed: unknown): ParseGroup[] {
+  const obj = parsed as { shots?: RawShot[] } | RawShot[] | null
+  const rawShots = Array.isArray(obj) ? obj : (obj?.shots ?? [])
+  const shots = rawShots
+    .map(mapRawShot)
+    .filter((s) => s.carry != null || s.total_distance != null || s.ball_speed != null)
+  if (!shots.length) {
+    throw new AiError('没识别出有效的球杆数据，换一段/换张图试试，或用「快速解析 / 手动」。')
+  }
+  return groupParsedShots(shots)
+}
+
+// —— 图片识别（Gemini 视觉，服务器端）——
+const VISION_ENDPOINT = '/api/vision'
+
+export async function visionConfigured(): Promise<boolean> {
+  try {
+    const res = await fetch(VISION_ENDPOINT, { method: 'GET' })
+    if (!res.ok) return false
+    const data = (await res.json()) as { configured?: boolean }
+    return Boolean(data?.configured)
+  } catch {
+    return false
+  }
+}
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const s = String(reader.result)
+      resolve(s.slice(s.indexOf(',') + 1)) // 去掉 data:...;base64, 前缀
+    }
+    reader.onerror = reject
+    reader.readAsDataURL(file)
+  })
+}
+
+export async function parseImageWithVision(file: File): Promise<ParseGroup[]> {
+  const image = await fileToBase64(file)
+  let res: Response
+  try {
+    res = await fetch(VISION_ENDPOINT, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        image,
+        mime: file.type || 'image/jpeg',
+        prompt:
+          '这是一张高尔夫测距仪/模拟器的截图或照片，可能是深色背景+表格/散点。请读出其中每一杆的数据并抽取。\n' +
+          EXTRACT_RULES,
+      }),
+    })
+  } catch {
+    throw new AiError('连不上视觉服务，检查网络再试～')
+  }
+  const data = await res.json().catch(() => ({}) as { text?: string; error?: string })
+  if (!res.ok) throw new AiError(data?.error || `图片识别失败（${res.status}）`)
+  if (!data?.text) throw new AiError('没读出内容，换一张更清晰的图试试。')
+  return shotsFromRaw(lenientJsonParse(data.text))
 }
 
 export async function parseShotsWithAI(rawText: string): Promise<ParseGroup[]> {
@@ -221,14 +304,5 @@ export async function parseShotsWithAI(rawText: string): Promise<ParseGroup[]> {
   const data = await res.json().catch(() => ({}) as { text?: string; error?: string })
   if (!res.ok) throw new AiError(data?.error || `识别失败（${res.status}）`)
   if (!data?.text) throw new AiError('AI 没有返回内容，稍后再试试。')
-
-  const parsed = lenientJsonParse(data.text) as { shots?: RawShot[] } | RawShot[] | null
-  const rawShots = Array.isArray(parsed) ? parsed : (parsed?.shots ?? [])
-  const shots = rawShots
-    .map(mapRawShot)
-    .filter((s) => s.carry != null || s.total_distance != null || s.ball_speed != null)
-  if (!shots.length) {
-    throw new AiError('没识别出有效的球杆数据，换一段试试，或用「快速解析 / 手动」。')
-  }
-  return groupParsedShots(shots)
+  return shotsFromRaw(lenientJsonParse(data.text))
 }
