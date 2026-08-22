@@ -134,7 +134,7 @@ export async function analyzeTrend(
     system: SYSTEM_COACH,
     user: buildTrendPrompt(sessions, mode),
     mode,
-    maxTokens: mode === 'quick' ? 850 : 2300,
+    maxTokens: mode === 'quick' ? 850 : 1800,
     force,
   })
 }

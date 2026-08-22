@@ -1,30 +1,18 @@
-// Vercel Edge Function：图片识别（视觉模型）。可选能力——
+// Vercel Serverless Function（Node）：图片识别（视觉模型）。可选能力——
 // 配了 ZHIPU_API_KEY（智谱 GLM-4V，优先）或 GEMINI_API_KEY（Google）才启用；都没配则前端回退端侧 OCR。
+// Node runtime + maxDuration 60，避免 Edge 网关过早 504。
 // - GET  → { configured: boolean }
-// - POST { image(base64,无 data: 前缀), mime, prompt } → { text }（JSON 字符串）| { error }
+// - POST { image(base64,无 data: 前缀), mime, prompt } → { text } | { error }
 
-export const config = { runtime: 'edge' }
+export const config = { maxDuration: 60 }
 
-function env(name: string): string | undefined {
-  return (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[
-    name
-  ]
-}
+type Req = { method?: string; body?: unknown }
+type Res = { status: (code: number) => Res; json: (body: unknown) => void }
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json; charset=utf-8' },
-  })
-}
+type Out = { text?: string; error?: string; status?: number }
 
-// 智谱 GLM-4V（OpenAI 兼容格式）
-async function callZhipu(
-  key: string,
-  image: string,
-  prompt: string,
-): Promise<{ text?: string; error?: string; status?: number }> {
-  const model = env('ZHIPU_MODEL') || 'glm-4v-flash'
+async function callZhipu(key: string, image: string, prompt: string, signal: AbortSignal): Promise<Out> {
+  const model = process.env.ZHIPU_MODEL || 'glm-4v-flash'
   const res = await fetch('https://open.bigmodel.cn/api/paas/v4/chat/completions', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
@@ -42,6 +30,7 @@ async function callZhipu(
         },
       ],
     }),
+    signal,
   })
   if (!res.ok) {
     let msg = ''
@@ -53,32 +42,27 @@ async function callZhipu(
     }
     return { error: msg || `智谱识别失败（${res.status}）`, status: res.status }
   }
-  const data = (await res.json()) as {
-    choices?: { message?: { content?: string } }[]
-  }
+  const data = (await res.json()) as { choices?: { message?: { content?: string } }[] }
   return { text: data?.choices?.[0]?.message?.content ?? '' }
 }
 
-// Google Gemini
 async function callGemini(
   key: string,
   image: string,
   mime: string,
   prompt: string,
-): Promise<{ text?: string; error?: string; status?: number }> {
-  const model = env('GEMINI_MODEL') || 'gemini-2.0-flash'
+  signal: AbortSignal,
+): Promise<Out> {
+  const model = process.env.GEMINI_MODEL || 'gemini-2.0-flash'
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
-      contents: [
-        {
-          parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: image } }],
-        },
-      ],
+      contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: image } }] }],
       generationConfig: { response_mime_type: 'application/json', temperature: 0 },
     }),
+    signal,
   })
   if (!res.ok) {
     let msg = ''
@@ -97,36 +81,64 @@ async function callGemini(
   return { text }
 }
 
-export default async function handler(req: Request): Promise<Response> {
-  const zhipu = env('ZHIPU_API_KEY')
-  const gemini = env('GEMINI_API_KEY')
+export default async function handler(req: Req, res: Res): Promise<void> {
+  const zhipu = process.env.ZHIPU_API_KEY
+  const gemini = process.env.GEMINI_API_KEY
 
-  if (req.method === 'GET') return json({ configured: Boolean(zhipu || gemini) })
-  if (req.method !== 'POST') return json({ error: 'Method Not Allowed' }, 405)
-  if (!zhipu && !gemini)
-    return json({ error: '服务器未配置视觉模型（ZHIPU_API_KEY 或 GEMINI_API_KEY），图片识别未启用' }, 500)
+  if (req.method === 'GET') {
+    res.status(200).json({ configured: Boolean(zhipu || gemini) })
+    return
+  }
+  if (req.method !== 'POST') {
+    res.status(405).json({ error: 'Method Not Allowed' })
+    return
+  }
+  if (!zhipu && !gemini) {
+    res
+      .status(500)
+      .json({ error: '服务器未配置视觉模型（ZHIPU_API_KEY 或 GEMINI_API_KEY），图片识别未启用' })
+    return
+  }
 
   let payload: { image?: string; mime?: string; prompt?: string }
   try {
-    payload = await req.json()
+    payload = typeof req.body === 'string' ? JSON.parse(req.body) : ((req.body ?? {}) as never)
   } catch {
-    return json({ error: '请求格式不对' }, 400)
+    res.status(400).json({ error: '请求格式不对' })
+    return
   }
-  if (!payload.image) return json({ error: '没有收到图片' }, 400)
+  if (!payload.image) {
+    res.status(400).json({ error: '没有收到图片' })
+    return
+  }
 
   const mime = payload.mime || 'image/jpeg'
   const prompt = payload.prompt ?? '请抽取图片中所有每一杆的高尔夫数据，输出 JSON。'
 
-  let out
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 55_000)
+  let out: Out
   try {
     out = zhipu
-      ? await callZhipu(zhipu, payload.image, prompt)
-      : await callGemini(gemini as string, payload.image, mime, prompt)
-  } catch {
-    return json({ error: '连不上视觉服务，请稍后再试。' }, 502)
+      ? await callZhipu(zhipu, payload.image, prompt, controller.signal)
+      : await callGemini(gemini as string, payload.image, mime, prompt, controller.signal)
+  } catch (e) {
+    clearTimeout(timer)
+    const aborted = e instanceof Error && e.name === 'AbortError'
+    res
+      .status(aborted ? 504 : 502)
+      .json({ error: aborted ? '图片识别超时了，换张更清晰/更小的图再试。' : '连不上视觉服务，请稍后再试。' })
+    return
   }
+  clearTimeout(timer)
 
-  if (out.error) return json({ error: out.error }, out.status || 502)
-  if (!out.text?.trim()) return json({ error: '视觉模型没有读出内容，换一张更清晰的图试试。' }, 502)
-  return json({ text: out.text })
+  if (out.error) {
+    res.status(out.status || 502).json({ error: out.error })
+    return
+  }
+  if (!out.text?.trim()) {
+    res.status(502).json({ error: '视觉模型没有读出内容，换一张更清晰的图试试。' })
+    return
+  }
+  res.status(200).json({ text: out.text })
 }
