@@ -92,11 +92,11 @@ export function Celebrate({
                   >
                     <span className="text-sm font-bold text-ink">🏅 {clubLabel(pb.club)}</span>
                     <span className="font-display text-lg font-semibold text-coral-deep">
-                      {pb.carry}
+                      {pb.dist}
                       <span className="ml-0.5 font-rounded text-xs text-ink-soft">yd</span>
                       {pb.prev != null && (
                         <span className="ml-1 font-rounded text-[11px] text-ink-soft">
-                          (↑{pb.carry - pb.prev})
+                          (↑{pb.dist - pb.prev})
                         </span>
                       )}
                     </span>

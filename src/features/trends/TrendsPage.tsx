@@ -19,6 +19,7 @@ import {
   aggregateByClub,
   clubGapping,
   clubTrend,
+  mostTrackedClub,
   personalBests,
   recentVolume,
   totals,
@@ -53,9 +54,10 @@ function ClubBadge({ club }: { club: string }) {
 export function TrendsPage() {
   const { data: sessions, isLoading } = useSessions()
   const clubs = useMemo(() => (sessions ? usedClubs(sessions) : []), [sessions])
+  const defaultClub = useMemo(() => (sessions ? mostTrackedClub(sessions) : null), [sessions])
   const [club, setClub] = useState<string | null>(null)
   const [metric, setMetric] = useState<'dist' | 'stability'>('dist')
-  const activeClub = club ?? clubs[0] ?? null
+  const activeClub = club ?? defaultClub ?? clubs[0] ?? null
 
   if (isLoading) return <Spinner label="正在统计你的进步…" />
   if (!sessions || sessions.length === 0)
@@ -87,7 +89,7 @@ export function TrendsPage() {
       {/* 个人纪录 */}
       {pbs.length > 0 && (
         <>
-          <SectionTitle>🏅 个人纪录（最远 Carry）</SectionTitle>
+          <SectionTitle>🏅 个人纪录（最远距离）</SectionTitle>
           <div className="card divide-y divide-peach/60 p-1">
             {pbs.map((pb) => (
               <div key={pb.club} className="flex items-center gap-3 px-3 py-2.5">
@@ -97,7 +99,7 @@ export function TrendsPage() {
                   <div className="text-xs text-ink-soft">{format(parseISO(pb.date), 'yyyy-M-d')}</div>
                 </div>
                 <div className="font-display text-2xl font-semibold text-coral-deep">
-                  {pb.carry}
+                  {pb.dist}
                   <span className="ml-0.5 font-rounded text-xs text-ink-soft">yd</span>
                 </div>
               </div>
@@ -145,16 +147,16 @@ export function TrendsPage() {
             <ResponsiveContainer width="100%" height={200}>
               <LineChart data={trend} margin={{ top: 8, right: 10, left: -20, bottom: 0 }}>
                 <CartesianGrid vertical={false} stroke={GRID} />
-                <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#9C8574' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 10, fill: '#9C8574' }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#9C8574' }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={12} />
+                <YAxis tick={{ fontSize: 10, fill: '#9C8574' }} axisLine={false} tickLine={false} domain={['dataMin - 10', 'dataMax + 10']} />
                 <Tooltip contentStyle={TOOLTIP} />
-                <Line type="monotone" dataKey="carry" name="平均 Carry (yd)" stroke={CORAL} strokeWidth={3} dot={{ r: 4, fill: CORAL }} connectNulls />
-                <Line type="monotone" dataKey="total" name="平均总距 (yd)" stroke={SAGE} strokeWidth={3} strokeDasharray="5 4" dot={{ r: 4, fill: SAGE }} connectNulls />
+                <Line type="monotone" dataKey="dist" name="平均总距 (yd)" stroke={CORAL} strokeWidth={3} dot={{ r: 4, fill: CORAL }} connectNulls />
+                <Line type="monotone" dataKey="carry" name="平均 Carry (yd)" stroke={SAGE} strokeWidth={2.5} strokeDasharray="5 4" dot={{ r: 3, fill: SAGE }} connectNulls />
               </LineChart>
             </ResponsiveContainer>
             <div className="mt-2 flex justify-center gap-4 text-xs font-semibold text-ink-soft">
-              <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ background: CORAL }} /> 平均 Carry</span>
-              <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ background: SAGE }} /> 平均总距</span>
+              <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ background: CORAL }} /> 平均总距</span>
+              <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ background: SAGE }} /> 平均 Carry</span>
             </div>
           </>
         ) : (
@@ -180,8 +182,8 @@ export function TrendsPage() {
         <SectionTitle>各号杆一览</SectionTitle>
         <InfoDot title="这些数字是什么意思？">
           <ul className="space-y-2">
-            <li><b>均Carry</b>：飞行落地距离的平均值（不含滚动）。</li>
-            <li><b>最远</b>：这支杆打出过的最远 Carry。</li>
+            <li><b>均总距</b>：总距离（Carry + 滚动）的平均值——上球场真正跑多远看它。</li>
+            <li><b>最远</b>：这支杆打出过的最远总距离。</li>
             <li><b>Smash</b>：球速 ÷ 杆速，衡量击球效率。一号木理想约 1.5，铁杆略低。越高说明能量传递越好。</li>
             <li><b>落点 ±σ</b>：落点范围，把每杆距离的波动换算成「大概 ± 多少码」，<b>越小越稳定</b>。</li>
           </ul>
@@ -199,8 +201,8 @@ export function TrendsPage() {
             </div>
             <div className="mt-2 grid grid-cols-4 gap-1.5 text-center">
               {[
-                { l: '均Carry', v: a.avgCarry != null ? `${a.avgCarry}` : '—' },
-                { l: '最远', v: a.bestCarry != null ? `${a.bestCarry}` : '—' },
+                { l: '均总距', v: a.avgTotal != null ? `${a.avgTotal}` : a.avgCarry != null ? `${a.avgCarry}` : '—' },
+                { l: '最远', v: a.bestTotal != null ? `${a.bestTotal}` : a.bestCarry != null ? `${a.bestCarry}` : '—' },
                 { l: 'Smash', v: a.smash != null ? `${a.smash}` : '—' },
                 { l: '落点±yd', v: a.carryStd != null ? `±${a.carryStd}` : '—' },
               ].map((x) => (
@@ -219,7 +221,7 @@ export function TrendsPage() {
         <>
           <SectionTitle>号杆间距</SectionTitle>
           <p className="-mt-1 mb-2 px-1 text-xs text-ink-soft">
-            相邻两支杆的平均 Carry 差，理想区间约 <b className="text-sage-deep">10–15yd</b>（下图绿色带）。
+            相邻两支杆的平均总距离差，理想区间约 <b className="text-sage-deep">10–15yd</b>（下图绿色带）。
           </p>
           <div className="card space-y-2.5 p-3">
             {gaps.map((g) => {

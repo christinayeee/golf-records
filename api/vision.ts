@@ -22,7 +22,6 @@ function json(body: unknown, status = 200): Response {
 async function callZhipu(
   key: string,
   image: string,
-  mime: string,
   prompt: string,
 ): Promise<{ text?: string; error?: string; status?: number }> {
   const model = env('ZHIPU_MODEL') || 'glm-4v-flash'
@@ -37,7 +36,8 @@ async function callZhipu(
           role: 'user',
           content: [
             { type: 'text', text: prompt },
-            { type: 'image_url', image_url: { url: `data:${mime};base64,${image}` } },
+            // 智谱 GLM-4V 接收「纯 base64 字符串」（不带 data: 前缀）
+            { type: 'image_url', image_url: { url: image } },
           ],
         },
       ],
@@ -120,7 +120,7 @@ export default async function handler(req: Request): Promise<Response> {
   let out
   try {
     out = zhipu
-      ? await callZhipu(zhipu, payload.image, mime, prompt)
+      ? await callZhipu(zhipu, payload.image, prompt)
       : await callGemini(gemini as string, payload.image, mime, prompt)
   } catch {
     return json({ error: '连不上视觉服务，请稍后再试。' }, 502)

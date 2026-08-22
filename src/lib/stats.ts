@@ -73,6 +73,7 @@ export interface ClubAgg {
   avgCarry: number | null
   bestCarry: number | null
   avgTotal: number | null
+  bestTotal: number | null
   avgBallSpeed: number | null
   avgClubSpeed: number | null
   smash: number | null
@@ -80,6 +81,11 @@ export interface ClubAgg {
   avgSide: number | null // 方向偏移：负偏左、正偏右
   avgBackSpin: number | null // 平均倒旋 rpm
   avgSideSpin: number | null // 平均侧旋 rpm（负左正右）
+}
+
+// 一杆的「距离」：优先总距离，没有则退回 Carry
+function shotDist(shot: Shot): number | null {
+  return shot.total_distance ?? shot.carry ?? null
 }
 
 function aggShots(club: string, shots: Shot[]): ClubAgg {
@@ -95,6 +101,7 @@ function aggShots(club: string, shots: Shot[]): ClubAgg {
     avgCarry: carries.length ? Math.round(mean(carries)!) : null,
     bestCarry: carries.length ? Math.round(Math.max(...carries)) : null,
     avgTotal: totalsArr.length ? Math.round(mean(totalsArr)!) : null,
+    bestTotal: totalsArr.length ? Math.round(Math.max(...totalsArr)) : null,
     avgBallSpeed: avgBall != null ? +avgBall.toFixed(1) : null,
     avgClubSpeed: avgClub != null ? +avgClub.toFixed(1) : null,
     smash: smashFactor(avgBall, avgClub),
@@ -135,6 +142,7 @@ export function aggregateSessionByClub(session: SessionWithShots): ClubAgg[] {
 export interface TrendPoint {
   date: string
   label: string
+  dist: number | null // 距离（总距优先，退回 Carry）——距离趋势主线
   carry: number | null
   total: number | null
   smash: number | null
@@ -152,6 +160,7 @@ export function clubTrend(sessions: SessionWithShots[], club: string): TrendPoin
     out.push({
       date: format(parseISO(s.played_at), 'yyyy-MM-dd'),
       label: format(parseISO(s.played_at), 'M/d'),
+      dist: a.avgTotal ?? a.avgCarry,
       carry: a.avgCarry,
       total: a.avgTotal,
       smash: a.smash,
@@ -181,20 +190,21 @@ export function weeklyProgress(sessions: SessionWithShots[], goal: number): Week
   return { count, goal, done: count >= goal, remaining: Math.max(0, goal - count) }
 }
 
-// 个人纪录：每号杆历史最远 Carry（含日期）
+// 个人纪录：每号杆历史最远「距离」（总距离优先，含日期）
 export interface PersonalBest {
   club: string
-  carry: number
+  dist: number
   date: string
 }
 export function personalBests(sessions: SessionWithShots[]): PersonalBest[] {
   const best = new Map<string, PersonalBest>()
   for (const s of sessions) {
     for (const shot of s.shots) {
-      if (shot.carry == null) continue
+      const d = shotDist(shot)
+      if (d == null) continue
       const cur = best.get(shot.club)
-      if (!cur || shot.carry > cur.carry) {
-        best.set(shot.club, { club: shot.club, carry: Math.round(shot.carry), date: s.played_at })
+      if (!cur || d > cur.dist) {
+        best.set(shot.club, { club: shot.club, dist: Math.round(d), date: s.played_at })
       }
     }
   }
@@ -204,29 +214,43 @@ export function personalBests(sessions: SessionWithShots[]): PersonalBest[] {
 // 与「历史纪录」比较，找出某批草稿杆里刷新的 PB（用于保存后的庆祝）
 export interface NewPB {
   club: string
-  carry: number
+  dist: number
   prev: number | null
 }
 export function detectNewPBs(
   priorSessions: SessionWithShots[],
-  draftShots: { club: string; carry: number | null }[],
+  draftShots: { club: string; carry: number | null; total_distance?: number | null }[],
 ): NewPB[] {
   const prior = new Map<string, number>()
-  for (const pb of personalBests(priorSessions)) prior.set(pb.club, pb.carry)
+  for (const pb of personalBests(priorSessions)) prior.set(pb.club, pb.dist)
 
   const draftMax = new Map<string, number>()
   for (const s of draftShots) {
-    if (s.carry == null) continue
-    const c = Math.round(s.carry)
+    const d = s.total_distance ?? s.carry
+    if (d == null) continue
+    const c = Math.round(d)
     if (!draftMax.has(s.club) || c > draftMax.get(s.club)!) draftMax.set(s.club, c)
   }
 
   const out: NewPB[] = []
-  for (const [club, carry] of draftMax) {
+  for (const [club, dist] of draftMax) {
     const prev = prior.get(club) ?? null
-    if (prev == null || carry > prev) out.push({ club, carry, prev })
+    if (prev == null || dist > prev) out.push({ club, dist, prev })
   }
-  return out.sort((a, b) => b.carry - a.carry)
+  return out.sort((a, b) => b.dist - a.dist)
+}
+
+// 出现场次最多的号杆（趋势图默认选它，好让默认视图数据最丰富）
+export function mostTrackedClub(sessions: SessionWithShots[]): string | null {
+  const count = new Map<string, number>()
+  for (const s of sessions) {
+    const seen = new Set(s.shots.map((e) => e.club))
+    for (const c of seen) count.set(c, (count.get(c) ?? 0) + 1)
+  }
+  let best: string | null = null
+  let max = 0
+  for (const [c, n] of count) if (n > max) ((max = n), (best = c))
+  return best
 }
 
 export function usedClubs(sessions: SessionWithShots[]): string[] {
@@ -235,26 +259,27 @@ export function usedClubs(sessions: SessionWithShots[]): string[] {
   return [...set].sort(compareClub)
 }
 
-// 号杆间距：相邻两支杆的平均 Carry 差（基于全部数据）
+// 号杆间距：相邻两支杆的平均「总距离」差（基于全部数据；缺总距时退回 Carry）
 export interface Gap {
   from: string
   to: string
-  fromCarry: number
-  toCarry: number
+  fromDist: number
+  toDist: number
   gap: number
 }
 export function clubGapping(sessions: SessionWithShots[]): Gap[] {
+  const dist = (a: ClubAgg) => a.avgTotal ?? a.avgCarry
   const aggs = aggregateByClub(sessions)
-    .filter((a) => a.avgCarry != null)
-    .sort((a, b) => b.avgCarry! - a.avgCarry!) // 由远到近
+    .filter((a) => dist(a) != null)
+    .sort((a, b) => dist(b)! - dist(a)!) // 由远到近
   const gaps: Gap[] = []
   for (let i = 0; i < aggs.length - 1; i++) {
     gaps.push({
       from: aggs[i].club,
       to: aggs[i + 1].club,
-      fromCarry: aggs[i].avgCarry!,
-      toCarry: aggs[i + 1].avgCarry!,
-      gap: aggs[i].avgCarry! - aggs[i + 1].avgCarry!,
+      fromDist: dist(aggs[i])!,
+      toDist: dist(aggs[i + 1])!,
+      gap: dist(aggs[i])! - dist(aggs[i + 1])!,
     })
   }
   return gaps

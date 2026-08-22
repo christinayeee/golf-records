@@ -52,8 +52,8 @@ function ClubBlock({ session, club }: { session: SessionWithShots; club: string 
       {/* 汇总 */}
       <div className="mt-2 grid grid-cols-4 gap-1.5 text-center">
         {[
-          { l: '均Carry', v: agg.avgCarry != null ? `${agg.avgCarry}` : '—' },
-          { l: '最远', v: agg.bestCarry != null ? `${agg.bestCarry}` : '—' },
+          { l: '均总距', v: agg.avgTotal ?? agg.avgCarry ?? '—' },
+          { l: '最远', v: agg.bestTotal ?? agg.bestCarry ?? '—' },
           { l: 'Smash', v: agg.smash != null ? `${agg.smash}` : '—' },
           { l: '落点±yd', v: agg.carryStd != null ? `±${agg.carryStd}` : '—' },
         ].map((x) => (

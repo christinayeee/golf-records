@@ -64,10 +64,10 @@ export function FriendDetailPage() {
                     </div>
                     <div className="text-right">
                       <div className="font-display text-lg font-semibold text-coral-deep">
-                        {a.avgCarry != null ? `${a.avgCarry}` : '—'}
+                        {a.avgTotal ?? a.avgCarry ?? '—'}
                         <span className="ml-0.5 font-rounded text-xs text-ink-soft">yd</span>
                       </div>
-                      <div className="text-[11px] text-ink-soft">均 Carry</div>
+                      <div className="text-[11px] text-ink-soft">均总距</div>
                     </div>
                   </div>
                 ))}

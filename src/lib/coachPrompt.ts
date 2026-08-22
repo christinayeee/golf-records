@@ -15,13 +15,13 @@ function fmt(n: number | null, unit = ''): string {
 function aggLine(a: ClubAgg): string {
   const parts = [
     `${clubLabel(a.club)}：${a.count} 杆`,
-    `平均Carry ${fmt(a.avgCarry, 'yd')}`,
-    `最远 ${fmt(a.bestCarry, 'yd')}`,
     `平均总距 ${fmt(a.avgTotal, 'yd')}`,
+    `最远总距 ${fmt(a.bestTotal, 'yd')}`,
+    `平均Carry ${fmt(a.avgCarry, 'yd')}`,
     `球速 ${fmt(a.avgBallSpeed, 'mph')}`,
     `杆速 ${fmt(a.avgClubSpeed, 'mph')}`,
     `Smash ${fmt(a.smash)}`,
-    `Carry离散(标准差) ${fmt(a.carryStd, 'yd')}`,
+    `落点离散σ ${fmt(a.carryStd, 'yd')}`,
     `方向偏移均值 ${fmt(a.avgSide, '°')}(负左正右)`,
   ]
   if (a.avgBackSpin != null) parts.push(`平均倒旋 ${a.avgBackSpin}rpm`)
@@ -109,18 +109,21 @@ export function buildTrendPrompt(
     ? gaps
         .map(
           (g) =>
-            `- ${clubLabel(g.from)}(${g.fromCarry}yd) → ${clubLabel(g.to)}(${g.toCarry}yd)：间距 ${g.gap}yd`,
+            `- ${clubLabel(g.from)}(${g.fromDist}yd) → ${clubLabel(g.to)}(${g.toDist}yd)：间距 ${g.gap}yd`,
         )
         .join('\n')
     : '（号杆数量不足，暂无间距数据）'
 
-  // 每次练习按号杆的平均 Carry，观察随时间变化
+  // 每次练习按号杆的关键指标，观察随时间变化（总距 / Smash / 落点离散σ）
   const perSession = [...sessions]
     .sort((a, b) => +new Date(a.played_at) - +new Date(b.played_at))
     .map((s) => {
       const aggs = aggregateSessionByClub(s)
       const line = aggs
-        .map((a) => `${clubLabel(a.club)} ${a.avgCarry ?? '—'}yd/Smash${a.smash ?? '—'}`)
+        .map(
+          (a) =>
+            `${clubLabel(a.club)} 总距${a.avgTotal ?? a.avgCarry ?? '—'}yd/Smash${a.smash ?? '—'}/σ${a.carryStd ?? '—'}`,
+        )
         .join('，')
       return `- ${format(new Date(s.played_at), 'MM-dd')}（${s.shots.length}杆）：${line}`
     })
@@ -128,23 +131,29 @@ export function buildTrendPrompt(
 
   return [
     `以下是我最近 ${sessions.length} 次练习场的弹道仪数据汇总（距离 yd，速度 mph，角度 度）。`,
-    '请像我的私人教练一样做综合趋势分析。',
+    '请像我的私人教练一样做综合趋势分析。**重点看「总距离(distance)」而不是只看 Carry**，并结合下面的逐次数据看「随时间的变化趋势」。',
     '',
     '一、总体各号杆表现（全部数据汇总）：',
     overallBlock,
     '',
-    '二、号杆间距（gapping，理想相邻间距约 10-15yd）：',
+    '二、号杆间距（gapping，按总距离；理想相邻间距约 10-15yd）：',
     gapBlock,
     '',
-    '三、逐次平均 Carry / Smash 变化：',
+    `三、逐次变化（共 ${sessions.length} 次，从旧到新；关注总距/Smash/落点σ 的走势）：`,
     perSession,
     '',
     confidenceRule(`共 ${sessions.length} 次练习；样本少的号杆请标注为推测`),
     TLDR_RULE,
     mode === 'quick'
-      ? '`===` 之后简要给：趋势解读 + 最该改进 2 点即可，简短。'
-      : '`===` 之后分小节详写：1）📈 趋势解读（距离/Smash/稳定性/方向随时间）；2）💪 优势；' +
-        '3）🎯 最该改进（按优先级 2-3 点，结合 Smash/起飞/方向/gapping）；4）🏌️ 训练计划（2-3 周可执行，含 drill 与量化目标）。',
-    '用中文，条理清晰，鼓励但不敷衍。',
+      ? '`===` 之后简要给：最明显的趋势变化 + 对成绩影响最大的 2 点改进，简短。'
+      : '`===` 之后按这个教练框架分小节详写（每节都尽量拿我的数字和常见基准对比、并量化）：\n' +
+        '1）📊 击球效率：各杆 Smash 对比基准（木杆~1.48-1.50、长铁~1.38、中短铁~1.30-1.40），估算“漏掉”多少码；\n' +
+        '2）🚀 起飞与旋转：launch/倒旋是否在理想窗口（木杆过旋>3500rpm 丢距离、铁杆倒旋不足难停球），弹道是否高效；\n' +
+        '3）🎯 方向与球形：由 side/侧旋/杆面判断我惯用的 miss（推/拉/左曲/右曲）及方向稳定度；\n' +
+        '4）📈 趋势解读：逐次的总距/Smash/落点σ 是进步还是退步，**具体说清哪支杆、变化了多少**；\n' +
+        '5）📏 号杆间距：指出重叠或过大的缺口是哪两支；\n' +
+        '6）🎯 最该改进：按对下场成绩的影响排序 2-3 点，量化；\n' +
+        '7）🏋️ 训练计划：2-3 周可执行，写清 drill 怎么做、练几组、可量化的目标数字。',
+    '用中文，条理清晰，用我的真实数字说话，鼓励但不敷衍、不说空话。',
   ].join('\n')
 }
