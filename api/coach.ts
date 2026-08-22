@@ -49,9 +49,10 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     return
   }
 
-  // 只接受 deepseek 系列型号，旧客户端缓存里可能残留非法型号
-  const requested = (payload.model ?? '').trim()
-  const model = requested.toLowerCase().startsWith('deepseek') ? requested : 'deepseek-chat'
+  // 只接受 DeepSeek 官方有效型号；其余（旧缓存里的 deepseek-v4-*、claude-* 等）一律回退，
+  // 避免把不存在的型号发给 DeepSeek 导致报错或空返回。
+  const requested = (payload.model ?? '').trim().toLowerCase()
+  const model = requested === 'deepseek-reasoner' ? 'deepseek-reasoner' : 'deepseek-chat'
 
   const messages = [
     payload.system ? { role: 'system', content: payload.system } : null,
@@ -106,10 +107,23 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     return
   }
 
-  const data = (await r.json()) as { choices?: { message?: { content?: string } }[] }
-  const text = data?.choices?.[0]?.message?.content?.trim() ?? ''
+  const data = (await r.json()) as {
+    choices?: {
+      finish_reason?: string
+      message?: { content?: string; reasoning_content?: string }
+    }[]
+  }
+  const choice = data?.choices?.[0]
+  let text = (choice?.message?.content ?? '').trim()
+  // deepseek-reasoner 有时把内容放 reasoning_content，或推理吃光 token 导致 content 为空
+  if (!text) text = (choice?.message?.reasoning_content ?? '').trim()
   if (!text) {
-    res.status(502).json({ error: 'AI 没有返回内容，稍后再试试。' })
+    const fr = choice?.finish_reason ?? '未知'
+    const hint =
+      fr === 'length'
+        ? '（生成被截断）试试「快速点评」，或在「我的」把模型换成 deepseek-chat。'
+        : `（原因：${fr}）建议在「我的」把模型换成 deepseek-chat 再试。`
+    res.status(502).json({ error: `AI 没有返回内容${hint}` })
     return
   }
   res.status(200).json({ text })
