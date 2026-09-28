@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowLeft, Pencil, Sparkles, Trash2 } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { Card, Spinner } from '@/components/ui'
 import { Mascot } from '@/components/Mascot'
@@ -154,6 +154,13 @@ export function SessionDetailPage() {
           </h1>
           {session.location && <p className="text-sm text-ink-soft">{session.location}</p>}
         </div>
+        <button
+          onClick={() => navigate(`/session/${session.id}/edit`)}
+          className="grid h-10 w-10 place-items-center rounded-pill bg-white shadow-soft active:scale-90"
+          aria-label="编辑"
+        >
+          <Pencil size={18} className="text-ink" />
+        </button>
         <button
           onClick={() => setConfirmDelete(true)}
           className="grid h-10 w-10 place-items-center rounded-pill bg-white shadow-soft active:scale-90"

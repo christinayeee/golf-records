@@ -26,6 +26,9 @@ const FriendsPage = lazy(() =>
 const FriendDetailPage = lazy(() =>
   import('@/features/friends/FriendDetailPage').then((m) => ({ default: m.FriendDetailPage })),
 )
+const SessionEditPage = lazy(() =>
+  import('@/features/session/SessionEditPage').then((m) => ({ default: m.SessionEditPage })),
+)
 
 export default function App() {
   const { loading, session } = useAuth()
@@ -49,6 +52,7 @@ export default function App() {
         <Route path="/" element={<HomePage />} />
         <Route path="/record" element={<RecordPage />} />
         <Route path="/session/:id" element={<SessionDetailPage />} />
+        <Route path="/session/:id/edit" element={<SessionEditPage />} />
         <Route path="/trends" element={<TrendsPage />} />
         <Route path="/coach" element={<CoachPage />} />
         <Route path="/me" element={<MePage />} />

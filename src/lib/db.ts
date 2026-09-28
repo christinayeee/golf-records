@@ -156,6 +156,48 @@ export async function deleteSession(id: string): Promise<void> {
   if (error) throw error
 }
 
+// 编辑历史：更新场次基本信息 + 逐杆数据（带 id 的更新，无 id 的新增，缺失的删除）
+export type EditableShot = ShotDraft & { id?: string }
+
+export async function updateSessionWithShots(
+  id: string,
+  patch: Partial<SessionDraft>,
+  shots: EditableShot[],
+): Promise<void> {
+  const userId = await getCurrentUserId()
+
+  const { error: e0 } = await supabase
+    .from('sessions')
+    .update({ ...patch, total_balls: shots.length })
+    .eq('id', id)
+  if (e0) throw e0
+
+  // 删除被移除的逐杆
+  const { data: existing, error: e1 } = await supabase
+    .from('shots')
+    .select('id')
+    .eq('session_id', id)
+  if (e1) throw e1
+  const keep = new Set(shots.map((s) => s.id).filter(Boolean) as string[])
+  const toDelete = (existing ?? []).map((r) => r.id).filter((rid) => !keep.has(rid))
+  if (toDelete.length) {
+    const { error: e2 } = await supabase.from('shots').delete().in('id', toDelete)
+    if (e2) throw e2
+  }
+
+  // 更新已有 + 新增（用 upsert，按 id 冲突则更新）
+  if (shots.length) {
+    const rows = shots.map(({ id: sid, ...s }) => ({
+      id: sid ?? crypto.randomUUID(),
+      session_id: id,
+      user_id: userId,
+      ...s,
+    }))
+    const { error: e3 } = await supabase.from('shots').upsert(rows)
+    if (e3) throw e3
+  }
+}
+
 // AI 报告
 export async function saveAiReport(input: {
   type: AiReportType
